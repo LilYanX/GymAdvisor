@@ -76,6 +76,21 @@ export type TargetUnit = Enums<"target_unit">;
 export type WorkoutTemplate = Tables<"workout_templates">;
 export type WorkoutTemplateExercise = Tables<"workout_template_exercises">;
 
+export type ExerciseKind = "renfo" | "cardio";
+export type BlockType = "classic" | "emom" | "amrap" | "fortime" | "intervals";
+export type IntensityKind =
+  | "allure"
+  | "vitesse"
+  | "watts"
+  | "pct_vma"
+  | "zone_fc"
+  | "cadence";
+
+export type SessionBlock = Tables<"session_blocks">;
+export type SessionBlockInsert = TablesInsert<"session_blocks">;
+export type SessionBlockLog = Tables<"session_block_logs">;
+export type SessionBlockLogInsert = TablesInsert<"session_block_logs">;
+
 /** Statut de paiement du mois, sans encaissement en ligne. */
 export type Payment = Tables<"payments">;
 export type PaymentInsert = TablesInsert<"payments">;

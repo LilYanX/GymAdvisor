@@ -173,6 +173,10 @@ export function LibraryView({
                   {exercise.difficulty_level
                     ? ` · ${DIFFICULTY_LEVEL_LABELS[exercise.difficulty_level as DifficultyLevel]}`
                     : ""}
+                  {exercise.exercise_kind === "cardio" ||
+                  exercise.muscle_group === "cardio"
+                    ? " · m · cal"
+                    : ""}
                 </p>
               </button>
             ))}

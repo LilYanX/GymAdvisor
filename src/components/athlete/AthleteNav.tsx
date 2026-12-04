@@ -26,6 +26,7 @@ export function AthleteNav() {
             <Link
               key={item.href}
               href={item.href}
+              prefetch={false}
               className={`flex flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
                 active ? "text-ga-lime" : "text-ga-muted"
               }`}

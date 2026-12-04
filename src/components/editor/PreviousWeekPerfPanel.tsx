@@ -76,6 +76,38 @@ export function PreviousWeekPerfPanel({
                     : ""}
                 </p>
 
+                {(session.blocks?.length ?? 0) > 0 ? (
+                  <ul className="mt-3 flex flex-col gap-2">
+                    {session.blocks.map((block) => (
+                      <li
+                        key={block.sessionBlockId}
+                        className="rounded-lg border border-ga-blue/30 bg-ga-blue/5 px-2 py-1.5"
+                      >
+                        <p className="text-xs font-medium text-ga-fg">
+                          {block.scoreLabel ?? block.blockType.toUpperCase()}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-ga-muted">
+                          {block.exerciseNames.join(" / ") || "Bloc chronométré"}
+                        </p>
+                        {block.rpe != null || block.comment ? (
+                          <p className="mt-1 text-[11px] text-ga-muted">
+                            {[
+                              block.rpe != null ? `RPE ${block.rpe}` : null,
+                              block.comment,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </p>
+                        ) : !block.scoreLabel ? (
+                          <p className="mt-1 text-[11px] text-ga-amber">
+                            Pas de score
+                          </p>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+
                 {session.exercises.length === 0 ? (
                   <p className="mt-2 text-xs text-ga-muted">Aucun exercice.</p>
                 ) : (

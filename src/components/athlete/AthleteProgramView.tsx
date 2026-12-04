@@ -13,7 +13,14 @@ import {
   workoutGroupItems,
   type WorkoutGroup,
 } from "@/lib/workout-groups";
-import { formatPrescriptionQuantity, weekdayLabel } from "@/lib/labels";
+import {
+  BLOCK_TYPE_LABELS,
+  formatIntensity,
+  formatPrescriptionQuantity,
+  weekdayLabel,
+  type BlockType,
+  type IntensityKind,
+} from "@/lib/labels";
 import { formatDayMonth } from "@/lib/dates";
 import { FixedBottomBar } from "@/components/layout/FixedBottomBar";
 import { ExercisePreviewSheet } from "@/components/athlete/ExercisePreviewSheet";
@@ -76,7 +83,13 @@ export function AthleteProgramView({ data }: { data: AthleteProgram }) {
 
   const groups = useMemo(
     () =>
-      selected ? groupWorkoutExercises(selected.session.exercises) : [],
+      selected
+        ? groupWorkoutExercises(
+            selected.session.exercises,
+            selected.session.blocks ?? [],
+            selected.session.blockLogs ?? [],
+          )
+        : [],
     [selected],
   );
 
@@ -194,13 +207,21 @@ function BlocSummary({
 }) {
   const letter = blocLetter(groupIndex);
   const items = workoutGroupItems(group);
-  const isSuperset = group.kind === "superset";
+  const blockType =
+    group.kind === "block" ? group.block.block_type : "classic";
+  const blockLabel =
+    blockType !== "classic"
+      ? BLOCK_TYPE_LABELS[blockType as BlockType]
+      : group.kind === "superset" ||
+          (group.kind === "block" && group.items.length > 1)
+        ? "Superset"
+        : null;
 
   return (
     <div>
       <p className="mb-2 text-sm font-semibold uppercase tracking-wide text-ga-muted">
         Bloc {groupIndex + 1}
-        {isSuperset ? " — Superset" : ""}
+        {blockLabel ? ` — ${blockLabel}` : ""}
       </p>
       <ul className="space-y-2">
         {items.map((item, itemIndex) => {
@@ -210,6 +231,15 @@ function BlocSummary({
             item.target_unit ?? "reps",
             item.target_secondary_reps ?? null,
           );
+          const intensity = formatIntensity(
+            item.intensity_kind as IntensityKind | null,
+            item.intensity_value,
+          );
+          const cadence =
+            item.target_cadence != null ? `${item.target_cadence} spm` : null;
+          const detail = [prescription, intensity, cadence]
+            .filter(Boolean)
+            .join(" · ");
           return (
             <li key={item.id} className="flex items-center gap-2.5">
               <span className="min-w-0 flex-1 text-lg text-ga-fg">
@@ -221,7 +251,7 @@ function BlocSummary({
                   {item.exercise?.name ?? "Exercice"}
                 </span>
                 <span className="mt-0.5 block text-base text-ga-muted">
-                  {prescription}
+                  {detail}
                 </span>
               </span>
               <button

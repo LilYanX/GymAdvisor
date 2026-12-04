@@ -70,6 +70,7 @@ export function PaymentsView({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
   const [tab, setTab] = useState<TabId>("general");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [dueDay, setDueDay] = useState(String(settings.dueDay));
@@ -77,12 +78,20 @@ export function PaymentsView({
     String(settings.blockAfterDays),
   );
 
-  function run(action: () => Promise<{ error: string | null }>) {
+  function run(
+    action: () => Promise<{ error: string | null }>,
+    okMessage = "Enregistré ✅",
+  ) {
     setError(null);
+    setSuccess(null);
     startTransition(async () => {
       const result = await action();
-      if (result.error) setError(result.error);
-      else router.refresh();
+      if (result.error) {
+        setError(result.error);
+        return;
+      }
+      setSuccess(okMessage);
+      router.refresh();
     });
   }
 
@@ -120,6 +129,7 @@ export function PaymentsView({
       </div>
 
       {error ? <p className="text-sm text-ga-red">{error}</p> : null}
+      {success ? <p className="text-sm text-ga-lime">{success}</p> : null}
 
       {settingsOpen ? (
         <section className="rounded-xl border border-ga-border bg-ga-card p-5">
@@ -228,16 +238,44 @@ export function PaymentsView({
                       </td>
                       <td className="px-5 py-3">
                         <div className="flex flex-wrap gap-2">
-                          <button
-                            type="button"
-                            disabled={pending || row.displayStatus === "paid"}
-                            onClick={() =>
-                              run(() => setPaymentStatus(row.athleteId, "paid"))
-                            }
-                            className="rounded-md bg-ga-elevated px-2.5 py-1 text-xs hover:text-ga-lime disabled:opacity-40"
-                          >
-                            Payé
-                          </button>
+                          {row.blocked ? (
+                            <button
+                              type="button"
+                              disabled={pending}
+                              onClick={() =>
+                                run(
+                                  () =>
+                                    reactivateAthleteAccess(row.athleteId),
+                                  `${row.firstName} · accès réactivé ✅`,
+                                )
+                              }
+                              className="rounded-md border border-ga-lime/40 bg-ga-lime/10 px-2.5 py-1 text-xs font-medium text-ga-lime hover:bg-ga-lime/20 disabled:opacity-40"
+                            >
+                              Réactiver
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={
+                                pending || row.displayStatus === "paid"
+                              }
+                              onClick={() =>
+                                run(
+                                  () =>
+                                    row.overdueMonthLabels.length > 0
+                                      ? reactivateAthleteAccess(row.athleteId)
+                                      : setPaymentStatus(
+                                          row.athleteId,
+                                          "paid",
+                                        ),
+                                  `${row.firstName} · payé ✅`,
+                                )
+                              }
+                              className="rounded-md bg-ga-elevated px-2.5 py-1 text-xs hover:text-ga-lime disabled:opacity-40"
+                            >
+                              Payé
+                            </button>
+                          )}
                           <button
                             type="button"
                             disabled={
@@ -246,28 +284,16 @@ export function PaymentsView({
                                 row.overdueMonthLabels.length === 0)
                             }
                             onClick={() =>
-                              run(() =>
-                                setPaymentStatus(row.athleteId, "pending"),
+                              run(
+                                () =>
+                                  setPaymentStatus(row.athleteId, "pending"),
+                                `${row.firstName} · en attente ✅`,
                               )
                             }
                             className="rounded-md bg-ga-elevated px-2.5 py-1 text-xs hover:text-ga-amber disabled:opacity-40"
                           >
                             Attente
                           </button>
-                          {row.blocked ? (
-                            <button
-                              type="button"
-                              disabled={pending}
-                              onClick={() =>
-                                run(() =>
-                                  reactivateAthleteAccess(row.athleteId),
-                                )
-                              }
-                              className="rounded-md border border-ga-lime/40 px-2.5 py-1 text-xs text-ga-lime hover:bg-ga-lime/10 disabled:opacity-40"
-                            >
-                              Réactiver
-                            </button>
-                          ) : null}
                         </div>
                       </td>
                     </tr>
@@ -329,12 +355,14 @@ export function PaymentsView({
                           type="button"
                           disabled={pending || row.status === "paid"}
                           onClick={() =>
-                            run(() =>
-                              setPaymentStatusForPeriod(
-                                row.athleteId,
-                                row.periodStart,
-                                "paid",
-                              ),
+                            run(
+                              () =>
+                                setPaymentStatusForPeriod(
+                                  row.athleteId,
+                                  row.periodStart,
+                                  "paid",
+                                ),
+                              `${row.firstName} · ${row.monthLabel} payé ✅`,
                             )
                           }
                           className="rounded-md bg-ga-elevated px-2.5 py-1 text-xs hover:text-ga-lime disabled:opacity-40"
@@ -345,12 +373,14 @@ export function PaymentsView({
                           type="button"
                           disabled={pending || row.status === "pending"}
                           onClick={() =>
-                            run(() =>
-                              setPaymentStatusForPeriod(
-                                row.athleteId,
-                                row.periodStart,
-                                "pending",
-                              ),
+                            run(
+                              () =>
+                                setPaymentStatusForPeriod(
+                                  row.athleteId,
+                                  row.periodStart,
+                                  "pending",
+                                ),
+                              `${row.firstName} · ${row.monthLabel} en attente ✅`,
                             )
                           }
                           className="rounded-md bg-ga-elevated px-2.5 py-1 text-xs hover:text-ga-amber disabled:opacity-40"

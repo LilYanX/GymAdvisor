@@ -9,7 +9,10 @@ import {
   updateAthlete,
   type AthleteFormState,
 } from "@/lib/actions/athletes";
-import { setPaymentStatus } from "@/lib/actions/payments";
+import {
+  reactivateAthleteAccess,
+  setPaymentStatus,
+} from "@/lib/actions/payments";
 import type { AthleteFollowUp } from "@/lib/athlete-followup-types";
 import type { AthleteDashboardBundle } from "@/lib/dashboard-metrics";
 import type { AthleteBodyLog } from "@/lib/supabase/models";
@@ -39,6 +42,7 @@ export function AthleteDetailView({
   const [state, action, pending] = useActionState(updateAthlete, initial);
   const [payPending, startPay] = useTransition();
   const [payError, setPayError] = useState<string | null>(null);
+  const [paySuccess, setPaySuccess] = useState<string | null>(null);
 
   return (
     <div className="flex flex-1 flex-col gap-4 p-5 md:p-6">
@@ -61,10 +65,21 @@ export function AthleteDetailView({
               disabled={payPending}
               onClick={() => {
                 setPayError(null);
+                setPaySuccess(null);
                 startPay(async () => {
-                  const result = await setPaymentStatus(athlete.id, "paid");
-                  if (result.error) setPayError(result.error);
-                  else router.refresh();
+                  // Bloqué = souvent des mois antérieurs en attente :
+                  // il faut tous les marquer payés, pas seulement le mois courant.
+                  const result = data.paymentBlocked
+                    ? await reactivateAthleteAccess(athlete.id)
+                    : await setPaymentStatus(athlete.id, "paid");
+                  if (result.error) {
+                    setPayError(result.error);
+                    return;
+                  }
+                  setPaySuccess(
+                    data.paymentBlocked ? "Accès réactivé ✅" : "Payé ✅",
+                  );
+                  router.refresh();
                 });
               }}
               className="rounded-lg bg-ga-lime px-3 py-2 text-sm font-semibold text-black hover:bg-lime-300 disabled:opacity-60"
@@ -76,10 +91,15 @@ export function AthleteDetailView({
               disabled={payPending}
               onClick={() => {
                 setPayError(null);
+                setPaySuccess(null);
                 startPay(async () => {
                   const result = await setPaymentStatus(athlete.id, "pending");
-                  if (result.error) setPayError(result.error);
-                  else router.refresh();
+                  if (result.error) {
+                    setPayError(result.error);
+                    return;
+                  }
+                  setPaySuccess("En attente ✅");
+                  router.refresh();
                 });
               }}
               className="rounded-lg border border-ga-border px-3 py-2 text-sm text-ga-muted hover:text-ga-fg disabled:opacity-60"
@@ -89,6 +109,11 @@ export function AthleteDetailView({
           </div>
           {payError ? (
             <p className="w-full text-right text-[11px] text-ga-red">{payError}</p>
+          ) : null}
+          {paySuccess ? (
+            <p className="w-full text-right text-[11px] text-ga-lime">
+              {paySuccess}
+            </p>
           ) : null}
           <Link
             href={`/editeur?athlete=${athlete.id}`}

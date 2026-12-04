@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { validateOneRmFormula } from "@/lib/one-rm-formula";
-import type { MuscleGroup } from "@/lib/supabase/models";
+import type { ExerciseKind, MuscleGroup } from "@/lib/supabase/models";
 
 export type ExerciseFormState = {
   error: string | null;
@@ -64,6 +64,11 @@ export async function createExercise(
   const variantGroupId = parseVariantGroupId(
     String(formData.get("variant_group_id") ?? ""),
   );
+  const exerciseKindRaw = String(formData.get("exercise_kind") ?? "").trim();
+  const exerciseKind: ExerciseKind =
+    exerciseKindRaw === "cardio" || muscleGroup === "cardio"
+      ? "cardio"
+      : "renfo";
 
   if (!name) {
     return { error: "Le nom de l’exercice est obligatoire." };
@@ -71,7 +76,10 @@ export async function createExercise(
   if (!GROUPS.includes(muscleGroup)) {
     return { error: "Choisis un groupe musculaire." };
   }
-  const formulaCheck = validateOneRmFormula(oneRmFormula);
+  const formulaCheck =
+    exerciseKind === "cardio"
+      ? { ok: true as const }
+      : validateOneRmFormula(oneRmFormula);
   if (!formulaCheck.ok) {
     return { error: `Formule 1RM : ${formulaCheck.error}` };
   }
@@ -83,9 +91,10 @@ export async function createExercise(
     video_url: videoUrl,
     cues,
     vigilance_points: vigilancePoints,
-    one_rm_formula: oneRmFormula,
+    one_rm_formula: exerciseKind === "cardio" ? null : oneRmFormula,
     difficulty_level: difficultyLevel,
     variant_group_id: variantGroupId,
+    exercise_kind: exerciseKind,
   });
 
   if (error) {
@@ -146,13 +155,21 @@ export async function updateExercise(
   const variantGroupId = parseVariantGroupId(
     String(formData.get("variant_group_id") ?? ""),
   );
+  const exerciseKindRaw = String(formData.get("exercise_kind") ?? "").trim();
+  const exerciseKind: ExerciseKind =
+    exerciseKindRaw === "cardio" || muscleGroup === "cardio"
+      ? "cardio"
+      : "renfo";
 
   if (!exerciseId) return { error: "Exercice introuvable." };
   if (!name) return { error: "Le nom de l’exercice est obligatoire." };
   if (!GROUPS.includes(muscleGroup)) {
     return { error: "Choisis un groupe musculaire." };
   }
-  const formulaCheck = validateOneRmFormula(oneRmFormula);
+  const formulaCheck =
+    exerciseKind === "cardio"
+      ? { ok: true as const }
+      : validateOneRmFormula(oneRmFormula);
   if (!formulaCheck.ok) {
     return { error: `Formule 1RM : ${formulaCheck.error}` };
   }
@@ -165,9 +182,10 @@ export async function updateExercise(
       video_url: videoUrl,
       cues,
       vigilance_points: vigilancePoints,
-      one_rm_formula: oneRmFormula,
+      one_rm_formula: exerciseKind === "cardio" ? null : oneRmFormula,
       difficulty_level: difficultyLevel,
       variant_group_id: variantGroupId,
+      exercise_kind: exerciseKind,
     })
     .eq("id", exerciseId);
 

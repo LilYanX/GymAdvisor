@@ -4,6 +4,8 @@ import type {
   Exercise,
   ProgramWeek,
   Session,
+  SessionBlock,
+  SessionBlockLog,
   SessionExercise,
   SessionExerciseLog,
   SessionLog,
@@ -20,6 +22,8 @@ export type AthleteExercise = SessionExercise & {
 
 export type AthleteSessionView = Session & {
   exercises: AthleteExercise[];
+  blocks: SessionBlock[];
+  blockLogs: SessionBlockLog[];
   log: SessionLog | null;
 };
 

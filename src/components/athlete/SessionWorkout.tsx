@@ -5,8 +5,14 @@ import { useRouter } from "next/navigation";
 import type { AthleteExercise, AthleteSessionView } from "@/lib/athlete-types";
 import {
   completeSession,
+  saveBlockLog,
   saveWorkoutDrafts,
 } from "@/lib/actions/session";
+import {
+  BlockTimer,
+  buildBlockScoreDraft,
+  type BlockScoreDraft,
+} from "@/components/athlete/BlockTimer";
 import { ExerciseMedia } from "@/components/media/ExerciseMedia";
 import { FixedBottomBar } from "@/components/layout/FixedBottomBar";
 import { useLoadingActive } from "@/components/layout/LoadingProvider";
@@ -18,12 +24,18 @@ import {
   type WorkoutGroup,
 } from "@/lib/workout-groups";
 import {
+  BLOCK_TYPE_LABELS,
   DIFFICULTY_LEVEL_LABELS,
+  formatIntensity,
   formatPrescriptionQuantity,
   formatRest,
+  quantityUnitShort,
+  type BlockType,
   type DifficultyLevel,
+  type IntensityKind,
 } from "@/lib/labels";
 import { toDatetimeLocalValue } from "@/lib/session-timing";
+import { useDisablePullToRefresh } from "@/hooks/useDisablePullToRefresh";
 import type { Exercise } from "@/lib/supabase/models";
 
 type SetDraft = {
@@ -108,10 +120,30 @@ function ExercisePanel({
     (option) => option.difficulty_level != null,
   );
 
+  const isCardio =
+    display?.exercise_kind === "cardio" ||
+    display?.muscle_group === "cardio" ||
+    item.exercise?.exercise_kind === "cardio" ||
+    item.exercise?.muscle_group === "cardio";
+  const intensityLabel = formatIntensity(
+    item.intensity_kind as IntensityKind | null,
+    item.intensity_value,
+  );
+  const qtyLabel = quantityUnitShort(item.target_unit ?? "reps");
+
   const followLines: Array<{ label: string; value: string }> = [
     { label: "Séries", value: prescriptionMain(item) },
   ];
-  if (item.tempo?.trim()) {
+  if (intensityLabel) {
+    followLines.push({ label: "Intensité", value: intensityLabel });
+  }
+  if (item.target_cadence != null) {
+    followLines.push({
+      label: "Cadence",
+      value: `${item.target_cadence} spm`,
+    });
+  }
+  if (!isCardio && item.tempo?.trim()) {
     followLines.push({ label: "Tempo", value: item.tempo.trim() });
   }
   if (item.rest_seconds != null && item.rest_seconds > 0) {
@@ -219,42 +251,59 @@ function ExercisePanel({
         ))}
       </ul>
 
-      {/* 2. Charge / reps / Fait */}
+      {/* 2. Charge (renfo) / quantité / Fait */}
       <div className="mt-6 w-full max-w-full">
-        <div className="grid grid-cols-[2rem_minmax(0,1fr)_minmax(0,1fr)_3.25rem] items-center gap-x-2.5 gap-y-1 text-sm text-ga-muted">
+        <div
+          className={`grid items-center gap-x-2.5 gap-y-1 text-sm text-ga-muted ${
+            isCardio
+              ? "grid-cols-[2rem_minmax(0,1fr)_3.25rem]"
+              : "grid-cols-[2rem_minmax(0,1fr)_minmax(0,1fr)_3.25rem]"
+          }`}
+        >
           <span>Sér.</span>
-          <span>Charge</span>
-          <span>Reps</span>
+          {!isCardio ? <span>Charge</span> : null}
+          <span>{isCardio ? qtyLabel : "Reps"}</span>
           <span className="text-center">Fait</span>
         </div>
         <div className="mt-3 flex flex-col gap-2.5">
           {draft.sets.map((set) => (
             <div
               key={set.set_number}
-              className="grid grid-cols-[2rem_minmax(0,1fr)_minmax(0,1fr)_3.25rem] items-center gap-x-2.5"
+              className={`grid items-center gap-x-2.5 ${
+                isCardio
+                  ? "grid-cols-[2rem_minmax(0,1fr)_3.25rem]"
+                  : "grid-cols-[2rem_minmax(0,1fr)_minmax(0,1fr)_3.25rem]"
+              }`}
             >
               <span className="text-base text-ga-muted">{set.set_number}</span>
+              {!isCardio ? (
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  step="0.5"
+                  value={set.weight_kg ?? ""}
+                  disabled={disabled}
+                  onChange={(event) => {
+                    const weightKg =
+                      event.target.value === ""
+                        ? null
+                        : Number(event.target.value);
+                    updateSet(set.set_number, { weight_kg: weightKg });
+                  }}
+                  className="min-w-0 w-full max-w-full rounded-xl border border-ga-border bg-ga-elevated px-3 py-3.5 text-lg outline-none focus:border-ga-lime"
+                />
+              ) : null}
               <input
                 type="number"
                 inputMode="decimal"
-                step="0.5"
-                value={set.weight_kg ?? ""}
-                disabled={disabled}
-                onChange={(event) => {
-                  const weightKg =
-                    event.target.value === "" ? null : Number(event.target.value);
-                  updateSet(set.set_number, { weight_kg: weightKg });
-                }}
-                className="min-w-0 w-full max-w-full rounded-xl border border-ga-border bg-ga-elevated px-3 py-3.5 text-lg outline-none focus:border-ga-lime"
-              />
-              <input
-                type="number"
-                inputMode="numeric"
+                step="any"
                 value={set.reps ?? ""}
                 disabled={disabled}
                 onChange={(event) => {
                   const reps =
-                    event.target.value === "" ? null : Number(event.target.value);
+                    event.target.value === ""
+                      ? null
+                      : Number(event.target.value);
                   updateSet(set.set_number, { reps });
                 }}
                 className="min-w-0 w-full max-w-full rounded-xl border border-ga-border bg-ga-elevated px-3 py-3.5 text-lg outline-none focus:border-ga-lime"
@@ -321,13 +370,33 @@ function GroupContent({
   group,
   drafts,
   onDraftChange,
+  blockDraft,
+  onBlockDraftChange,
   disabled,
 }: {
   group: WorkoutGroup;
   drafts: Record<string, ExerciseDraft>;
   onDraftChange: (exerciseId: string, draft: ExerciseDraft) => void;
+  blockDraft: BlockScoreDraft | null;
+  onBlockDraftChange: (draft: BlockScoreDraft) => void;
   disabled: boolean;
 }) {
+  if (group.kind === "block" && group.block.block_type !== "classic") {
+    return (
+      <div className="space-y-5">
+        {blockDraft ? (
+          <BlockTimer
+            block={group.block}
+            items={group.items}
+            draft={blockDraft}
+            onChange={onBlockDraftChange}
+            disabled={disabled}
+          />
+        ) : null}
+      </div>
+    );
+  }
+
   if (group.kind === "single") {
     return (
       <ExercisePanel
@@ -339,9 +408,10 @@ function GroupContent({
     );
   }
 
+  const items = workoutGroupItems(group);
   return (
     <div className="space-y-5">
-      {group.items.map((item) => (
+      {items.map((item) => (
         <ExercisePanel
           key={item.id}
           item={item}
@@ -382,14 +452,36 @@ export function SessionWorkout({
   startIndex: number;
 }) {
   const router = useRouter();
+  useDisablePullToRefresh();
   const groups = useMemo(
-    () => groupWorkoutExercises(session.exercises),
-    [session.exercises],
+    () =>
+      groupWorkoutExercises(
+        session.exercises,
+        session.blocks ?? [],
+        session.blockLogs ?? [],
+      ),
+    [session.exercises, session.blocks, session.blockLogs],
   );
   const [index, setIndex] = useState(
     Math.min(Math.max(startIndex, 0), Math.max(groups.length - 1, 0)),
   );
   const [drafts, setDrafts] = useState(() => buildAllDrafts(session.exercises));
+  const [blockDrafts, setBlockDrafts] = useState<Record<string, BlockScoreDraft>>(
+    () =>
+      Object.fromEntries(
+        (session.blocks ?? [])
+          .filter((block) => block.block_type !== "classic")
+          .map((block) => [
+            block.id,
+            buildBlockScoreDraft(
+              block,
+              (session.blockLogs ?? []).find(
+                (log) => log.session_block_id === block.id,
+              ) ?? null,
+            ),
+          ]),
+      ),
+  );
   const [advancing, setAdvancing] = useState(false);
   useLoadingActive(advancing);
   const [error, setError] = useState<string | null>(null);
@@ -399,9 +491,39 @@ export function SessionWorkout({
 
   const group = groups[index];
   const total = groups.length;
+  const activeBlockId =
+    group?.kind === "block" && group.block.block_type !== "classic"
+      ? group.block.id
+      : null;
 
   const completedBlocs = useMemo(() => {
     return groups.filter((workoutGroup) => {
+      if (
+        workoutGroup.kind === "block" &&
+        workoutGroup.block.block_type !== "classic"
+      ) {
+        const draft = blockDrafts[workoutGroup.block.id];
+        if (!draft) return false;
+        return isWorkoutGroupComplete({
+          ...workoutGroup,
+          blockLog: {
+            id: "local",
+            session_block_id: workoutGroup.block.id,
+            athlete_id: "",
+            emom_success_count: draft.emomSuccessCount,
+            emom_failed_minutes: draft.emomFailedMinutes,
+            amrap_rounds: draft.amrapRounds,
+            amrap_extra_reps: draft.amrapExtraReps,
+            fortime_seconds: draft.fortimeSeconds,
+            fortime_reps_done: draft.fortimeRepsDone,
+            interval_splits: draft.intervalSplits,
+            rpe: draft.rpe,
+            comment: draft.comment,
+            created_at: "",
+            updated_at: "",
+          },
+        });
+      }
       const items = workoutGroupItems(workoutGroup);
       return items.every((item) => {
         const draft = drafts[item.id];
@@ -411,7 +533,33 @@ export function SessionWorkout({
         return draft.sets.every((set) => set.completed);
       });
     }).length;
-  }, [groups, drafts]);
+  }, [groups, drafts, blockDrafts]);
+
+  async function persistCurrentGroup() {
+    if (activeBlockId && blockDrafts[activeBlockId]) {
+      const draft = blockDrafts[activeBlockId];
+      const result = await saveBlockLog({
+        sessionBlockId: activeBlockId,
+        emomSuccessCount: draft.emomSuccessCount,
+        emomFailedMinutes: draft.emomFailedMinutes,
+        amrapRounds: draft.amrapRounds,
+        amrapExtraReps: draft.amrapExtraReps,
+        fortimeSeconds: draft.fortimeSeconds,
+        fortimeRepsDone: draft.fortimeRepsDone,
+        intervalSplits: draft.intervalSplits,
+        rpe: draft.rpe,
+        comment: draft.comment,
+      });
+      if (result.error) return result;
+    }
+    if (
+      !activeBlockId ||
+      (group.kind === "block" && group.block.block_type === "classic")
+    ) {
+      return saveWorkoutDrafts(draftPayload(workoutGroupItems(group), drafts));
+    }
+    return { error: null };
+  }
 
   if (!group) {
     return (
@@ -430,9 +578,11 @@ export function SessionWorkout({
     setError(null);
     setAdvancing(true);
     try {
-      await saveWorkoutDrafts(
-        draftPayload(workoutGroupItems(group), drafts),
-      );
+      const result = await persistCurrentGroup();
+      if (result.error) {
+        setError(result.error);
+        return;
+      }
       setIndex(target);
     } finally {
       setAdvancing(false);
@@ -443,9 +593,7 @@ export function SessionWorkout({
     setError(null);
     setAdvancing(true);
     try {
-      const result = await saveWorkoutDrafts(
-        draftPayload(workoutGroupItems(group), drafts),
-      );
+      const result = await persistCurrentGroup();
 
       if (result.error) {
         setError(result.error);
@@ -551,10 +699,16 @@ export function SessionWorkout({
     );
   }
 
-  const stepLabel =
-    group.kind === "superset"
-      ? `Bloc ${index + 1} / ${total} · Superset`
-      : `Bloc ${index + 1} / ${total}`;
+  const blockTypeLabel =
+    group.kind === "block" && group.block.block_type !== "classic"
+      ? BLOCK_TYPE_LABELS[group.block.block_type as BlockType]
+      : group.kind === "superset" ||
+          (group.kind === "block" && group.items.length > 1)
+        ? "Superset"
+        : null;
+  const stepLabel = blockTypeLabel
+    ? `Bloc ${index + 1} / ${total} · ${blockTypeLabel}`
+    : `Bloc ${index + 1} / ${total}`;
 
   const nextCta =
     index + 1 >= total
@@ -576,6 +730,16 @@ export function SessionWorkout({
             group={group}
             drafts={drafts}
             onDraftChange={updateDraft}
+            blockDraft={
+              activeBlockId ? (blockDrafts[activeBlockId] ?? null) : null
+            }
+            onBlockDraftChange={(draft) => {
+              if (!activeBlockId) return;
+              setBlockDrafts((current) => ({
+                ...current,
+                [activeBlockId]: draft,
+              }));
+            }}
             disabled={advancing}
           />
         </div>
@@ -612,23 +776,55 @@ export function SessionWorkout({
             const names = items
               .map((item) => item.exercise?.name ?? "Exo")
               .join(" · ");
-            const done = items.every((item) => {
-              const draft = drafts[item.id];
-              if (!draft || draft.sets.length === 0) {
-                return isWorkoutGroupComplete({
-                  kind: "single",
-                  item,
-                });
-              }
-              return draft.sets.every((set) => set.completed);
-            });
+            let done = false;
+            if (
+              workoutGroup.kind === "block" &&
+              workoutGroup.block.block_type !== "classic"
+            ) {
+              const draft = blockDrafts[workoutGroup.block.id];
+              done = Boolean(
+                draft &&
+                  isWorkoutGroupComplete({
+                    ...workoutGroup,
+                    blockLog: {
+                      id: "local",
+                      session_block_id: workoutGroup.block.id,
+                      athlete_id: "",
+                      emom_success_count: draft.emomSuccessCount,
+                      emom_failed_minutes: draft.emomFailedMinutes,
+                      amrap_rounds: draft.amrapRounds,
+                      amrap_extra_reps: draft.amrapExtraReps,
+                      fortime_seconds: draft.fortimeSeconds,
+                      fortime_reps_done: draft.fortimeRepsDone,
+                      interval_splits: draft.intervalSplits,
+                      rpe: draft.rpe,
+                      comment: draft.comment,
+                      created_at: "",
+                      updated_at: "",
+                    },
+                  }),
+              );
+            } else {
+              done = items.every((item) => {
+                const draft = drafts[item.id];
+                if (!draft || draft.sets.length === 0) {
+                  return isWorkoutGroupComplete({
+                    kind: "single",
+                    item,
+                  });
+                }
+                return draft.sets.every((set) => set.completed);
+              });
+            }
             const active = groupIndex === index;
             return (
               <button
                 key={
-                  workoutGroup.kind === "single"
-                    ? workoutGroup.item.id
-                    : workoutGroup.items.map((item) => item.id).join("-")
+                  workoutGroup.kind === "block"
+                    ? workoutGroup.block.id
+                    : workoutGroup.kind === "single"
+                      ? workoutGroup.item.id
+                      : workoutGroup.items.map((item) => item.id).join("-")
                 }
                 type="button"
                 disabled={advancing}

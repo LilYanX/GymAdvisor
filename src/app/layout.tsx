@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { Inter } from "next/font/google";
+import Script from "next/script";
 import { SiteLoader } from "@/components/layout/SiteLoader";
 import { LoadingProvider } from "@/components/layout/LoadingProvider";
 import { CookieBanner } from "@/components/legal/CookieBanner";
@@ -66,10 +67,12 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="fr" suppressHydrationWarning>
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
-      </head>
       <body className={`${inter.className} min-h-screen bg-ga-bg text-ga-fg antialiased`}>
+        <Script
+          id="ga-theme-init"
+          strategy="beforeInteractive"
+          dangerouslySetInnerHTML={{ __html: themeInitScript }}
+        />
         <LoadingProvider>
           <SiteLoader />
           {children}

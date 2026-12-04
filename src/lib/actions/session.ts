@@ -172,6 +172,43 @@ export async function saveSetLog(input: {
   return { error: null };
 }
 
+export async function saveBlockLog(input: {
+  sessionBlockId: string;
+  emomSuccessCount?: number | null;
+  emomFailedMinutes?: number[];
+  amrapRounds?: number | null;
+  amrapExtraReps?: number | null;
+  fortimeSeconds?: number | null;
+  fortimeRepsDone?: number | null;
+  intervalSplits?: unknown;
+  rpe?: number | null;
+  comment?: string;
+}) {
+  const owned = await athleteOrError();
+  if (owned.error || !owned.athlete) return { error: owned.error ?? "Erreur." };
+  const supabase = await createClient();
+
+  const { error } = await supabase.from("session_block_logs").upsert(
+    {
+      session_block_id: input.sessionBlockId,
+      athlete_id: owned.athlete.id,
+      emom_success_count: input.emomSuccessCount ?? null,
+      emom_failed_minutes: input.emomFailedMinutes ?? [],
+      amrap_rounds: input.amrapRounds ?? null,
+      amrap_extra_reps: input.amrapExtraReps ?? null,
+      fortime_seconds: input.fortimeSeconds ?? null,
+      fortime_reps_done: input.fortimeRepsDone ?? null,
+      interval_splits: input.intervalSplits ?? [],
+      rpe: input.rpe ?? null,
+      comment: input.comment ?? "",
+    },
+    { onConflict: "session_block_id,athlete_id" },
+  );
+  if (error) return { error: error.message };
+  refresh();
+  return { error: null };
+}
+
 export async function saveExerciseFeedback(input: {
   sessionExerciseId: string;
   rpe: number | null;

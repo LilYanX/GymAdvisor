@@ -10,7 +10,11 @@ function revalidatePayments(athleteId?: string) {
   revalidatePath("/paiements");
   revalidatePath("/");
   revalidatePath("/sportifs");
+  // Layout sportif (écran « Accès en pause ») + pages enfants
+  revalidatePath("/app", "layout");
   revalidatePath("/app");
+  revalidatePath("/app/programme");
+  revalidatePath("/app/moi");
   if (athleteId) revalidatePath(`/sportifs/${athleteId}`);
 }
 

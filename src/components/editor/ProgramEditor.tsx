@@ -3,19 +3,29 @@
 import { useEffect, useMemo, useRef, useState, useTransition, type DragEvent, type WheelEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { EditorData, EditorSession, EditorSessionExercise, EditorWeek } from "@/lib/editor-types";
+import type {
+  EditorData,
+  EditorSession,
+  EditorSessionBlock,
+  EditorSessionExercise,
+  EditorWeek,
+} from "@/lib/editor-types";
 import {
+  addBlockToSessionLocal,
   addExerciseToSessionLocal,
   addSessionLocal,
   copySessionLocal,
   deleteSessionLocal,
+  ensureWeekBlocks,
   insertTemplateIntoSessionLocal,
   linkSupersetWithPreviousLocal,
+  moveBlockLocal,
   moveSessionExerciseLocal,
-  moveSupersetLocal,
+  removeBlockLocal,
   removeSessionExerciseLocal,
   serializeWeekForSync,
   unlinkFromSupersetLocal,
+  updateBlockLocal,
 } from "@/lib/editor-draft";
 import {
   copyProgramWeek,
@@ -25,14 +35,23 @@ import {
 } from "@/lib/actions/program";
 import type { SavedTemplate } from "@/components/editor/SubProgramEditor";
 import {
+  BLOCK_TYPE_LABELS,
+  formatIntensity,
   formatPrescriptionQuantity,
   formatRest,
+  INTENSITY_KIND_LABELS,
   MUSCLE_GROUP_LABELS,
   SESSION_TYPE_LABELS,
   TARGET_UNIT_LABELS,
   WEEKDAYS,
   weekdayLabel,
+  type BlockType,
+  type IntensityKind,
 } from "@/lib/labels";
+import {
+  emptySessionBlockFields,
+  hideExerciseSetsRest,
+} from "@/lib/session-blocks";
 import type { SessionType, TargetUnit } from "@/lib/supabase/models";
 import {
   percentOfOneRm,
@@ -46,23 +65,83 @@ import { PreviousWeekPerfPanel } from "@/components/editor/PreviousWeekPerfPanel
 import { isoWeekday } from "@/lib/dates";
 
 type ExerciseGroup =
+  | {
+      kind: "block";
+      block: EditorSessionBlock;
+      items: EditorSessionExercise[];
+      startIndex: number;
+    }
   | { kind: "single"; item: EditorSessionExercise; index: number }
   | { kind: "superset"; items: EditorSessionExercise[]; startIndex: number };
 
-function groupExercises(items: EditorSessionExercise[]): ExerciseGroup[] {
+function groupExercises(session: EditorSession): ExerciseGroup[] {
+  const items = session.session_exercises;
+  const blocks = session.blocks ?? [];
+  if (blocks.length > 0) {
+    const ordered = [...blocks].sort((a, b) => a.sort_order - b.sort_order);
+    const used = new Set<string>();
+    const groups: ExerciseGroup[] = [];
+    for (const block of ordered) {
+      const batch: EditorSessionExercise[] = [];
+      let startIndex = -1;
+      items.forEach((item, index) => {
+        if (item.block_id === block.id) {
+          if (startIndex < 0) startIndex = index;
+          batch.push(item);
+          used.add(item.id);
+        }
+      });
+      if (batch.length === 0) {
+        groups.push({ kind: "block", block, items: [], startIndex: items.length });
+        continue;
+      }
+      groups.push({
+        kind: "block",
+        block,
+        items: batch,
+        startIndex,
+      });
+    }
+    // Orphelins (sans block_id) : fallback superset
+    const orphans = items
+      .map((item, index) => ({ item, index }))
+      .filter(({ item }) => !used.has(item.id));
+    if (orphans.length > 0) {
+      let i = 0;
+      while (i < orphans.length) {
+        const { item, index } = orphans[i];
+        const groupId = item.superset_group_id;
+        if (!groupId) {
+          groups.push({ kind: "single", item, index });
+          i += 1;
+          continue;
+        }
+        const batch = [item];
+        let next = i + 1;
+        while (
+          next < orphans.length &&
+          orphans[next].item.superset_group_id === groupId
+        ) {
+          batch.push(orphans[next].item);
+          next += 1;
+        }
+        groups.push({ kind: "superset", items: batch, startIndex: index });
+        i = next;
+      }
+    }
+    return groups;
+  }
+
   const groups: ExerciseGroup[] = [];
   let index = 0;
-
   while (index < items.length) {
     const item = items[index];
     const groupId = item.superset_group_id;
-
     if (!groupId) {
       groups.push({ kind: "single", item, index });
       index += 1;
       continue;
     }
-
     const batch = [item];
     let next = index + 1;
     while (next < items.length && items[next].superset_group_id === groupId) {
@@ -72,13 +151,12 @@ function groupExercises(items: EditorSessionExercise[]): ExerciseGroup[] {
     groups.push({ kind: "superset", items: batch, startIndex: index });
     index = next;
   }
-
   return groups;
 }
 
 const LIBRARY_DRAG = "application/x-gymadvisor-library-exercise";
 const SESSION_DRAG = "application/x-gymadvisor-session-exercise";
-const SESSION_SUPERSET_DRAG = "application/x-gymadvisor-session-superset";
+const SESSION_BLOCK_DRAG = "application/x-gymadvisor-session-block";
 
 type DropTarget = {
   sessionId: string;
@@ -100,8 +178,10 @@ function scrollContainerOnWheel(
   event.stopPropagation();
 }
 
-function groupLeadId(group: ExerciseGroup): string {
-  return group.kind === "single" ? group.item.id : group.items[0].id;
+function groupLeadId(group: ExerciseGroup): string | null {
+  if (group.kind === "single") return group.item.id;
+  if (group.items.length > 0) return group.items[0].id;
+  return null;
 }
 
 function patchExerciseInWeek(
@@ -156,6 +236,7 @@ export function ProgramEditor({
     data.week?.sessions[0]?.id ?? null,
   );
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [targetBlockId, setTargetBlockId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [dragOverSessionId, setDragOverSessionId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
@@ -177,12 +258,15 @@ export function ProgramEditor({
   );
 
   useEffect(() => {
-    setDraftWeek(week);
+    // Recrée des blocs classic si des exos n’ont pas de block_id
+    // (ex. semaine copiée avant la feature blocs).
+    setDraftWeek(week ? ensureWeekBlocks(week) : null);
     setDirty(false);
     setCopyOpen(false);
     setCopyDaySessionId(null);
     setSourceWeek("");
-  }, [data.weekNumber, data.athlete.id, week?.id]);
+    // updated_at change après copie / refresh serveur (même week.id).
+  }, [data.weekNumber, data.athlete.id, week?.id, week?.updated_at]);
 
   useEffect(() => {
     const ids = editorWeek?.sessions.map((session) => session.id) ?? [];
@@ -208,6 +292,14 @@ export function ProgramEditor({
     setDraftWeek((current) => {
       if (!current) return current;
       return patchExerciseInWeek(current, exerciseId, patch);
+    });
+    setDirty(true);
+  }
+
+  function patchBlock(blockId: string, patch: Partial<EditorSessionBlock>) {
+    setDraftWeek((current) => {
+      if (!current) return current;
+      return updateBlockLocal(current, blockId, patch);
     });
     setDirty(true);
   }
@@ -320,7 +412,7 @@ export function ProgramEditor({
     setDropTarget(null);
 
     const libraryExerciseId = event.dataTransfer.getData(LIBRARY_DRAG);
-    const sessionSupersetId = event.dataTransfer.getData(SESSION_SUPERSET_DRAG);
+    const sessionBlockId = event.dataTransfer.getData(SESSION_BLOCK_DRAG);
     const sessionExerciseId = event.dataTransfer.getData(SESSION_DRAG);
 
     if (libraryExerciseId) {
@@ -337,13 +429,13 @@ export function ProgramEditor({
       );
       return;
     }
-    if (sessionSupersetId) {
+    if (sessionBlockId) {
       const currentWeek = draftWeek ?? week;
       if (!currentWeek) return;
       applyWeek(
-        moveSupersetLocal(
+        moveBlockLocal(
           currentWeek,
-          sessionSupersetId,
+          sessionBlockId,
           sessionId,
           beforeExerciseId,
         ),
@@ -490,8 +582,11 @@ export function ProgramEditor({
                           setError(result.error);
                           return;
                         }
-                        setCopyOpen(false);
+                        // Lâche le brouillon local vide pour afficher les
+                        // données serveur dès le refresh (même week.id).
+                        setDraftWeek(null);
                         setDirty(false);
+                        setCopyOpen(false);
                         router.refresh();
                       });
                     }}
@@ -611,8 +706,11 @@ export function ProgramEditor({
                             currentWeek,
                             selectedSessionId,
                             exercise,
+                            null,
+                            targetBlockId,
                           ),
                         );
+                        setTargetBlockId(null);
                       }}
                       className="cursor-grab rounded-lg border border-ga-border bg-ga-card p-2 text-left hover:border-ga-lime active:cursor-grabbing disabled:opacity-50"
                     >
@@ -787,22 +885,132 @@ export function ProgramEditor({
                     className="ga-scrollbar-hidden min-h-0 flex-1 overflow-y-auto px-3 pb-3"
                   >
                     <div className="flex flex-col gap-2">
-                    {groupExercises(session.session_exercises).map((group) => {
+                    {groupExercises(session).map((group, groupIndex) => {
                       const beforeExerciseId = groupLeadId(group);
                       const zone = bindDropZone(session.id, beforeExerciseId);
+                      const groupKey =
+                        group.kind === "block"
+                          ? group.block.id
+                          : beforeExerciseId ?? `g-${groupIndex}`;
                       return (
-                      <div key={beforeExerciseId}>
+                      <div key={groupKey}>
                         <DropZone {...zone} />
-                    {group.kind === "superset" ? (
+                    {group.kind === "block" ? (
+                        <div className="rounded-lg border border-ga-blue/40 bg-ga-blue/5 p-2">
+                          <BlockHeader
+                            block={group.block}
+                            exerciseCount={group.items.length}
+                            pending={publishing}
+                            dragMemberId={group.items[0]?.id ?? null}
+                            onPatch={(patch) => patchBlock(group.block.id, patch)}
+                            onRemove={() => {
+                              const currentWeek = draftWeek ?? week;
+                              if (!currentWeek) return;
+                              if (targetBlockId === group.block.id) {
+                                setTargetBlockId(null);
+                              }
+                              applyWeek(
+                                removeBlockLocal(currentWeek, group.block.id),
+                              );
+                            }}
+                            onDragEnd={() => {
+                              setDragOverSessionId(null);
+                              setDropTarget(null);
+                            }}
+                          />
+                          <div className="flex flex-col gap-2">
+                            {group.items.map((item, itemIndex) => (
+                              <ExerciseBlock
+                                key={item.id}
+                                item={item}
+                                estimatedOneRm={
+                                  data.estimatedOneRmByExerciseId[item.exercise_id] ??
+                                  null
+                                }
+                                expanded={expandedId === item.id}
+                                pending={publishing}
+                                inSuperset={group.items.length > 1}
+                                canLinkSuperset={false}
+                                hideSetsRest={hideExerciseSetsRest(
+                                  group.block.block_type,
+                                )}
+                                schemeLocked={
+                                  group.block.block_type === "fortime" &&
+                                  Boolean(group.block.reps_scheme?.trim())
+                                }
+                                repsScheme={group.block.reps_scheme}
+                                draggable={!publishing && expandedId !== item.id}
+                                onDragEnd={() => {
+                                  setDragOverSessionId(null);
+                                  setDropTarget(null);
+                                }}
+                                onToggle={() =>
+                                  setExpandedId((current) =>
+                                    current === item.id ? null : item.id,
+                                  )
+                                }
+                                onSave={(patch) => patchExercise(item.id, patch)}
+                                onRemove={() => {
+                                  const currentWeek = draftWeek ?? week;
+                                  if (!currentWeek) return;
+                                  applyWeek(
+                                    removeSessionExerciseLocal(currentWeek, item.id),
+                                  );
+                                }}
+                                onLinkSuperset={() => {
+                                  const currentWeek = draftWeek ?? week;
+                                  if (!currentWeek) return;
+                                  applyWeek(
+                                    linkSupersetWithPreviousLocal(currentWeek, item.id),
+                                  );
+                                }}
+                                onUnlinkSuperset={() => {
+                                  const currentWeek = draftWeek ?? week;
+                                  if (!currentWeek) return;
+                                  applyWeek(
+                                    unlinkFromSupersetLocal(currentWeek, item.id),
+                                  );
+                                }}
+                                showUnlink={itemIndex > 0 || group.items.length > 1}
+                              />
+                            ))}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedSessionId(session.id);
+                              setTargetBlockId(group.block.id);
+                            }}
+                            className={`mt-2 w-full rounded-md border border-dashed px-2 py-1.5 text-left text-[11px] ${
+                              targetBlockId === group.block.id
+                                ? "border-ga-lime text-ga-lime"
+                                : "border-ga-border text-ga-muted hover:border-ga-lime"
+                            }`}
+                          >
+                            {targetBlockId === group.block.id
+                              ? "→ Clique un exercice dans la biblio à gauche"
+                              : "+ Exercice dans ce bloc"}
+                          </button>
+                          {group.block.block_type === "emom" &&
+                          group.block.emom_mode === "alternate" &&
+                          group.items.length < 2 ? (
+                            <p className="mt-1 text-[10px] text-ga-muted">
+                              EMOM alterné : ajoute 2 exos (ex. SkiErg puis
+                              Thrusters).
+                            </p>
+                          ) : null}
+                        </div>
+                      ) : group.kind === "superset" ? (
                         <div
                           className="rounded-lg border border-ga-blue/40 bg-ga-blue/5 p-2"
                         >
                           <p
-                            draggable={!publishing}
-                            title="Glisser pour déplacer tout le superset"
+                            draggable={!publishing && group.items[0] != null}
+                            title="Glisser pour déplacer tout le bloc"
                             onDragStart={(event) => {
+                              if (!group.items[0]) return;
                               event.dataTransfer.setData(
-                                SESSION_SUPERSET_DRAG,
+                                SESSION_BLOCK_DRAG,
                                 group.items[0].id,
                               );
                               event.dataTransfer.effectAllowed = "move";
@@ -928,6 +1136,39 @@ export function ProgramEditor({
                     );})}
                     <DropZone {...bindDropZone(session.id, null)} />
                     <div className="flex flex-col gap-2">
+                      <label className="rounded-lg border border-dashed border-ga-blue/40 px-3 py-2 text-sm text-ga-blue">
+                        <span className="block text-[11px] uppercase tracking-wide text-ga-muted">
+                          Ajouter un bloc
+                        </span>
+                        <select
+                          disabled={publishing}
+                          value=""
+                          onChange={(event) => {
+                            const value = event.target.value as BlockType;
+                            if (!value) return;
+                            const currentWeek = draftWeek ?? week;
+                            if (!currentWeek) return;
+                            applyWeek(
+                              addBlockToSessionLocal(
+                                currentWeek,
+                                session.id,
+                                value,
+                              ),
+                            );
+                            event.target.value = "";
+                          }}
+                          className="mt-1 w-full rounded-md border border-ga-border bg-ga-card px-2 py-1.5 text-sm text-ga-fg outline-none focus:border-ga-lime"
+                        >
+                          <option value="">Choisir un type…</option>
+                          {(Object.keys(BLOCK_TYPE_LABELS) as BlockType[]).map(
+                            (key) => (
+                              <option key={key} value={key}>
+                                {BLOCK_TYPE_LABELS[key]}
+                              </option>
+                            ),
+                          )}
+                        </select>
+                      </label>
                       <button
                         type="button"
                         onClick={() => setSelectedSessionId(session.id)}
@@ -1110,6 +1351,210 @@ function DropZone({
   );
 }
 
+function BlockHeader({
+  block,
+  exerciseCount,
+  pending,
+  dragMemberId,
+  onPatch,
+  onRemove,
+  onDragEnd,
+}: {
+  block: EditorSessionBlock;
+  exerciseCount: number;
+  pending: boolean;
+  dragMemberId: string | null;
+  onPatch: (patch: Partial<EditorSessionBlock>) => void;
+  onRemove: () => void;
+  onDragEnd: () => void;
+}) {
+  const type = block.block_type as BlockType;
+  return (
+    <div className="mb-2 space-y-2">
+      <div className="flex items-center gap-2">
+        <p
+          draggable={!pending && dragMemberId != null}
+          title="Glisser pour déplacer tout le bloc"
+          onDragStart={(event) => {
+            if (!dragMemberId) return;
+            event.dataTransfer.setData(SESSION_BLOCK_DRAG, dragMemberId);
+            event.dataTransfer.effectAllowed = "move";
+          }}
+          onDragEnd={onDragEnd}
+          className={`text-[10px] font-semibold uppercase tracking-wide text-ga-blue ${
+            pending || !dragMemberId
+              ? ""
+              : "cursor-grab active:cursor-grabbing"
+          }`}
+        >
+          {BLOCK_TYPE_LABELS[type]} · {exerciseCount} exo
+          {exerciseCount > 1 ? "s" : ""}
+        </p>
+        <select
+          value={type}
+          disabled={pending}
+          onChange={(event) => {
+            const next = event.target.value as BlockType;
+            onPatch(emptySessionBlockFields(next));
+          }}
+          className="ml-auto rounded border border-ga-border bg-ga-card px-1.5 py-0.5 text-[11px] text-ga-fg outline-none focus:border-ga-lime"
+        >
+          {(Object.keys(BLOCK_TYPE_LABELS) as BlockType[]).map((key) => (
+            <option key={key} value={key}>
+              {BLOCK_TYPE_LABELS[key]}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          disabled={pending}
+          title="Supprimer ce bloc"
+          onClick={onRemove}
+          className="rounded border border-ga-border p-1 text-ga-muted hover:border-ga-red/40 hover:text-ga-red disabled:opacity-40"
+        >
+          <IconTrash className="h-3.5 w-3.5" />
+        </button>
+      </div>
+      {type === "emom" || type === "amrap" ? (
+        <div className="grid grid-cols-2 gap-2">
+          <label className="text-[11px] text-ga-muted">
+            Durée (min)
+            <input
+              type="number"
+              min={1}
+              value={Math.round((block.duration_seconds ?? 600) / 60)}
+              disabled={pending}
+              onChange={(event) => {
+                const mins = Number(event.target.value);
+                onPatch({
+                  duration_seconds:
+                    Number.isFinite(mins) && mins > 0 ? mins * 60 : 60,
+                });
+              }}
+              className="mt-0.5 w-full rounded-md border border-ga-border bg-ga-card px-2 py-1 text-sm text-ga-fg outline-none focus:border-ga-lime"
+            />
+          </label>
+          {type === "emom" ? (
+            <label className="text-[11px] text-ga-muted">
+              Mode
+              <select
+                value={block.emom_mode ?? "same"}
+                disabled={pending}
+                onChange={(event) =>
+                  onPatch({
+                    emom_mode: event.target.value as "same" | "alternate",
+                  })
+                }
+                className="mt-0.5 w-full rounded-md border border-ga-border bg-ga-card px-2 py-1 text-sm text-ga-fg outline-none focus:border-ga-lime"
+              >
+                <option value="same">Même chaque minute</option>
+                <option value="alternate">Alterné</option>
+              </select>
+            </label>
+          ) : null}
+        </div>
+      ) : null}
+      {type === "fortime" ? (
+        <div className="grid grid-cols-2 gap-2">
+          <label className="text-[11px] text-ga-muted">
+            Schéma reps
+            <input
+              value={block.reps_scheme ?? ""}
+              disabled={pending}
+              placeholder="21-15-9"
+              onChange={(event) =>
+                onPatch({ reps_scheme: event.target.value || null })
+              }
+              className="mt-0.5 w-full rounded-md border border-ga-border bg-ga-card px-2 py-1 text-sm text-ga-fg outline-none focus:border-ga-lime"
+            />
+          </label>
+          <label className="text-[11px] text-ga-muted">
+            Cap (min)
+            <input
+              type="number"
+              min={1}
+              value={
+                block.time_cap_seconds != null
+                  ? Math.round(block.time_cap_seconds / 60)
+                  : ""
+              }
+              disabled={pending}
+              onChange={(event) => {
+                const raw = event.target.value.trim();
+                if (raw === "") {
+                  onPatch({ time_cap_seconds: null });
+                  return;
+                }
+                const mins = Number(raw);
+                onPatch({
+                  time_cap_seconds:
+                    Number.isFinite(mins) && mins > 0 ? mins * 60 : null,
+                });
+              }}
+              className="mt-0.5 w-full rounded-md border border-ga-border bg-ga-card px-2 py-1 text-sm text-ga-fg outline-none focus:border-ga-lime"
+            />
+          </label>
+        </div>
+      ) : null}
+      {type === "intervals" ? (
+        <div className="grid grid-cols-2 gap-2">
+          <label className="text-[11px] text-ga-muted">
+            Répétitions
+            <input
+              type="number"
+              min={1}
+              value={block.interval_reps ?? 6}
+              disabled={pending}
+              onChange={(event) => {
+                const n = Number(event.target.value);
+                onPatch({
+                  interval_reps: Number.isFinite(n) && n > 0 ? Math.round(n) : 1,
+                });
+              }}
+              className="mt-0.5 w-full rounded-md border border-ga-border bg-ga-card px-2 py-1 text-sm text-ga-fg outline-none focus:border-ga-lime"
+            />
+          </label>
+          <label className="text-[11px] text-ga-muted">
+            Récup (sec)
+            <input
+              type="number"
+              min={0}
+              value={block.interval_rest_seconds ?? 90}
+              disabled={pending}
+              onChange={(event) => {
+                const n = Number(event.target.value);
+                onPatch({
+                  interval_rest_seconds:
+                    Number.isFinite(n) && n >= 0 ? Math.round(n) : 0,
+                });
+              }}
+              className="mt-0.5 w-full rounded-md border border-ga-border bg-ga-card px-2 py-1 text-sm text-ga-fg outline-none focus:border-ga-lime"
+            />
+          </label>
+          <label className="col-span-2 text-[11px] text-ga-muted">
+            Type récup
+            <select
+              value={block.interval_rest_type ?? "passive"}
+              disabled={pending}
+              onChange={(event) =>
+                onPatch({
+                  interval_rest_type: event.target.value as
+                    | "active"
+                    | "passive",
+                })
+              }
+              className="mt-0.5 w-full rounded-md border border-ga-border bg-ga-card px-2 py-1 text-sm text-ga-fg outline-none focus:border-ga-lime"
+            >
+              <option value="passive">Passive</option>
+              <option value="active">Active</option>
+            </select>
+          </label>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function ExerciseBlock({
   item,
   estimatedOneRm,
@@ -1118,6 +1563,10 @@ function ExerciseBlock({
   inSuperset,
   canLinkSuperset,
   linkSupersetLabel = "Superset avec le précédent",
+  hideSetsRest = false,
+  schemeLocked = false,
+  repsScheme = null,
+  showUnlink,
   draggable = false,
   onDragEnd,
   onToggle,
@@ -1133,6 +1582,10 @@ function ExerciseBlock({
   inSuperset: boolean;
   canLinkSuperset: boolean;
   linkSupersetLabel?: string;
+  hideSetsRest?: boolean;
+  schemeLocked?: boolean;
+  repsScheme?: string | null;
+  showUnlink?: boolean;
   draggable?: boolean;
   onDragEnd?: () => void;
   onToggle: () => void;
@@ -1141,17 +1594,41 @@ function ExerciseBlock({
   onLinkSuperset: () => void;
   onUnlinkSuperset: () => void;
 }) {
+  const isCardio =
+    item.exercise?.exercise_kind === "cardio" ||
+    item.exercise?.muscle_group === "cardio";
+  const intensityLabel = formatIntensity(
+    item.intensity_kind as IntensityKind | null,
+    item.intensity_value,
+  );
   const summary = [
-    formatPrescriptionQuantity(
-      item.sets_count,
-      item.target_reps,
-      item.target_unit ?? "reps",
-      item.target_secondary_reps ?? null,
-    ),
-    item.target_weight_kg != null ? `${item.target_weight_kg} kg` : null,
-    item.tempo ? `tempo ${item.tempo}` : null,
-    item.rest_seconds != null ? `repos ${formatRest(item.rest_seconds)}` : null,
-    item.target_percent != null ? `${item.target_percent}% 1RM` : null,
+    hideSetsRest
+      ? schemeLocked && repsScheme
+        ? `Schéma ${repsScheme}`
+        : formatPrescriptionQuantity(
+            1,
+            item.target_reps,
+            item.target_unit ?? "reps",
+            item.target_secondary_reps ?? null,
+          ).replace(/^1 × /, "")
+      : formatPrescriptionQuantity(
+          item.sets_count,
+          item.target_reps,
+          item.target_unit ?? "reps",
+          item.target_secondary_reps ?? null,
+        ),
+    intensityLabel,
+    item.target_cadence != null ? `${item.target_cadence} spm` : null,
+    !isCardio && item.target_weight_kg != null
+      ? `${item.target_weight_kg} kg`
+      : null,
+    !isCardio && item.tempo ? `tempo ${item.tempo}` : null,
+    !hideSetsRest && item.rest_seconds != null
+      ? `r ${formatRest(item.rest_seconds)}`
+      : null,
+    !isCardio && item.target_percent != null
+      ? `${item.target_percent}% 1RM`
+      : null,
     item.target_rpe != null ? `RPE ${item.target_rpe}` : null,
   ]
     .filter(Boolean)
@@ -1211,22 +1688,24 @@ function ExerciseBlock({
       {expanded ? (
         <div className="grid grid-cols-2 gap-2 border-t border-ga-border p-3">
           {/* 1. Séries / reps / charge */}
-          <NumberField
-            label="Séries"
-            value={item.sets_count}
-            disabled={pending}
-            min={1}
-            onChange={(value) => {
-              if (value == null || !Number.isFinite(value) || value < 1) return;
-              onSave({ sets_count: Math.round(value) });
-            }}
-          />
-          <label className="text-xs text-ga-muted">
+          {!hideSetsRest ? (
+            <NumberField
+              label="Séries"
+              value={item.sets_count}
+              disabled={pending}
+              min={1}
+              onChange={(value) => {
+                if (value == null || !Number.isFinite(value) || value < 1) return;
+                onSave({ sets_count: Math.round(value) });
+              }}
+            />
+          ) : null}
+          <label className={`text-xs text-ga-muted ${hideSetsRest ? "col-span-2" : ""}`}>
             Unité
             <div className="mt-1 flex gap-1">
               <select
                 value={unit}
-                disabled={pending}
+                disabled={pending || schemeLocked}
                 onChange={(event) => {
                   const next = event.target.value as TargetUnit;
                   onSave({
@@ -1245,20 +1724,27 @@ function ExerciseBlock({
                   </option>
                 ))}
               </select>
-              <input
-                type="number"
-                step="any"
-                value={item.target_reps}
-                disabled={pending}
-                onChange={(event) => {
-                  const raw = event.target.value.trim();
-                  const n = raw === "" ? NaN : Number(raw);
-                  onSave({
-                    target_reps: Number.isFinite(n) && n >= 1 ? Math.round(n) : 1,
-                  });
-                }}
-                className="min-w-0 flex-1 rounded-md border border-ga-border bg-ga-card px-2 py-1.5 text-sm text-ga-fg outline-none focus:border-ga-lime"
-              />
+              {schemeLocked ? (
+                <p className="flex min-w-0 flex-1 items-center rounded-md border border-ga-border bg-ga-card px-2 py-1.5 text-sm text-ga-muted">
+                  Reprises du schéma {repsScheme}
+                </p>
+              ) : (
+                <input
+                  type="number"
+                  step="any"
+                  value={item.target_reps}
+                  disabled={pending}
+                  onChange={(event) => {
+                    const raw = event.target.value.trim();
+                    const n = raw === "" ? NaN : Number(raw);
+                    onSave({
+                      target_reps:
+                        Number.isFinite(n) && n >= 1 ? Math.round(n) : 1,
+                    });
+                  }}
+                  className="min-w-0 flex-1 rounded-md border border-ga-border bg-ga-card px-2 py-1.5 text-sm text-ga-fg outline-none focus:border-ga-lime"
+                />
+              )}
             </div>
           </label>
           {unit === "seconds" ? (
@@ -1274,48 +1760,112 @@ function ExerciseBlock({
               }
             />
           ) : null}
-          <NumberField
-            label="Charge (kg)"
-            value={item.target_weight_kg}
-            disabled={pending}
-            onChange={saveWeight}
-          />
-          {/* 2. Tempo */}
-          <label className="col-span-2 text-xs text-ga-muted">
-            Tempo
-            <input
-              value={item.tempo ?? ""}
+          {!isCardio ? (
+            <NumberField
+              label="Charge (kg)"
+              value={item.target_weight_kg}
               disabled={pending}
-              onChange={(event) => onSave({ tempo: event.target.value })}
-              className="mt-1 w-full rounded-md border border-ga-border bg-ga-card px-2 py-1.5 text-sm text-ga-fg outline-none focus:border-ga-lime"
+              onChange={saveWeight}
             />
-          </label>
-          {/* 3. Repos */}
-          <NumberField
-            label="Repos (sec)"
-            value={item.rest_seconds}
-            disabled={pending}
-            min={0}
-            onChange={(value) => onSave({ rest_seconds: value })}
-          />
-          {/* 4. %1RM */}
-          <NumberField
-            label="% 1RM"
-            value={item.target_percent}
-            disabled={pending}
-            onChange={savePercent}
-          />
-          {estimatedOneRm != null ? (
-            <p className="col-span-2 text-[11px] text-ga-muted">
-              1RM estimée sportif :{" "}
-              <span className="font-medium text-ga-fg">{estimatedOneRm} kg</span>
-              {" · "}remplir charge ou % pour calculer l’autre
-            </p>
-          ) : item.exercise?.one_rm_formula ? (
-            <p className="col-span-2 text-[11px] text-ga-muted">
-              % 1RM calculable après au moins une charge loggée sur cet exercice
-            </p>
           ) : null}
+          {isCardio ? (
+            <>
+              <label className="text-xs text-ga-muted">
+                Intensité
+                <select
+                  value={item.intensity_kind ?? ""}
+                  disabled={pending}
+                  onChange={(event) =>
+                    onSave({
+                      intensity_kind:
+                        (event.target.value as IntensityKind) || null,
+                    })
+                  }
+                  className="mt-1 w-full rounded-md border border-ga-border bg-ga-card px-2 py-1.5 text-sm text-ga-fg outline-none focus:border-ga-lime"
+                >
+                  <option value="">—</option>
+                  {(Object.keys(INTENSITY_KIND_LABELS) as IntensityKind[]).map(
+                    (key) => (
+                      <option key={key} value={key}>
+                        {INTENSITY_KIND_LABELS[key]}
+                      </option>
+                    ),
+                  )}
+                </select>
+              </label>
+              <label className="text-xs text-ga-muted">
+                Valeur intensité
+                <input
+                  value={item.intensity_value ?? ""}
+                  disabled={pending}
+                  placeholder="ex. 1'55 / Z4 / 220"
+                  onChange={(event) =>
+                    onSave({ intensity_value: event.target.value || null })
+                  }
+                  className="mt-1 w-full rounded-md border border-ga-border bg-ga-card px-2 py-1.5 text-sm text-ga-fg outline-none focus:border-ga-lime"
+                />
+              </label>
+              <NumberField
+                label="Cadence (spm/rpm)"
+                value={item.target_cadence}
+                disabled={pending}
+                min={0}
+                onChange={(value) =>
+                  onSave({
+                    target_cadence:
+                      value == null ? null : Math.round(value),
+                  })
+                }
+              />
+            </>
+          ) : (
+            <label className="col-span-2 text-xs text-ga-muted">
+              Tempo
+              <input
+                value={item.tempo ?? ""}
+                disabled={pending}
+                onChange={(event) => onSave({ tempo: event.target.value })}
+                className="mt-1 w-full rounded-md border border-ga-border bg-ga-card px-2 py-1.5 text-sm text-ga-fg outline-none focus:border-ga-lime"
+              />
+            </label>
+          )}
+          {!hideSetsRest ? (
+            <NumberField
+              label="Repos (sec)"
+              value={item.rest_seconds}
+              disabled={pending}
+              min={0}
+              onChange={(value) => onSave({ rest_seconds: value })}
+            />
+          ) : null}
+          {!isCardio ? (
+            <>
+              <NumberField
+                label="% 1RM"
+                value={item.target_percent}
+                disabled={pending}
+                onChange={savePercent}
+              />
+              {estimatedOneRm != null ? (
+                <p className="col-span-2 text-[11px] text-ga-muted">
+                  1RM estimée sportif :{" "}
+                  <span className="font-medium text-ga-fg">
+                    {estimatedOneRm} kg
+                  </span>
+                  {" · "}remplir charge ou % pour calculer l’autre
+                </p>
+              ) : item.exercise?.one_rm_formula ? (
+                <p className="col-span-2 text-[11px] text-ga-muted">
+                  % 1RM calculable après au moins une charge loggée sur cet
+                  exercice
+                </p>
+              ) : null}
+            </>
+          ) : (
+            <p className="col-span-2 text-[11px] text-ga-muted">
+              
+            </p>
+          )}
           <NumberField
             label="RPE cible"
             value={item.target_rpe}
@@ -1342,14 +1892,14 @@ function ExerciseBlock({
                 {linkSupersetLabel}
               </button>
             ) : null}
-            {inSuperset ? (
+            {(showUnlink ?? inSuperset) ? (
               <button
                 type="button"
                 disabled={pending}
                 onClick={onUnlinkSuperset}
                 className="rounded-md border border-ga-border px-2 py-1 text-xs text-ga-muted hover:text-ga-fg disabled:opacity-50"
               >
-                Retirer du superset
+                Retirer du bloc / superset
               </button>
             ) : null}
           </div>

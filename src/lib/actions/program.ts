@@ -6,7 +6,12 @@ import { addDaysISO, mondayOfWeekISO } from "@/lib/dates";
 import { isLocalId, sanitizeRestSeconds, type WeekSyncPayload } from "@/lib/editor-draft";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import type { SessionType } from "@/lib/supabase/models";
+import type {
+  BlockType,
+  IntensityKind,
+  SessionType,
+  TargetUnit,
+} from "@/lib/supabase/models";
 
 function revalidateEditor() {
   revalidatePath("/editeur");
@@ -103,11 +108,18 @@ export async function copyProgramWeek(input: {
   }
 
   const sourceSessionIds = sourceSessionRows.map((session) => session.id);
-  const { data: sourceExercises } = await supabase
-    .from("session_exercises")
-    .select("*")
-    .in("session_id", sourceSessionIds)
-    .order("sort_order");
+  const [{ data: sourceExercises }, { data: sourceBlocks }] = await Promise.all([
+    supabase
+      .from("session_exercises")
+      .select("*")
+      .in("session_id", sourceSessionIds)
+      .order("sort_order"),
+    supabase
+      .from("session_blocks")
+      .select("*")
+      .in("session_id", sourceSessionIds)
+      .order("sort_order"),
+  ]);
 
   let targetWeekId: string;
   const { data: existingTarget } = await supabase
@@ -162,6 +174,36 @@ export async function copyProgramWeek(input: {
       return { error: sessionError?.message ?? "Impossible de copier un jour." };
     }
 
+    const blockIdMap = new Map<string, string>();
+    const blocksForSession = (sourceBlocks ?? []).filter(
+      (block) => block.session_id === session.id,
+    );
+    for (const block of blocksForSession) {
+      const { data: newBlock, error: blockError } = await supabase
+        .from("session_blocks")
+        .insert({
+          session_id: newSession.id,
+          sort_order: block.sort_order,
+          block_type: block.block_type,
+          duration_seconds: block.duration_seconds,
+          emom_every_seconds: block.emom_every_seconds,
+          emom_mode: block.emom_mode,
+          reps_scheme: block.reps_scheme,
+          time_cap_seconds: block.time_cap_seconds,
+          interval_reps: block.interval_reps,
+          interval_rest_seconds: block.interval_rest_seconds,
+          interval_rest_type: block.interval_rest_type,
+        })
+        .select("id")
+        .single();
+      if (blockError || !newBlock) {
+        return {
+          error: blockError?.message ?? "Impossible de copier un bloc.",
+        };
+      }
+      blockIdMap.set(block.id, newBlock.id);
+    }
+
     const exercises = (sourceExercises ?? []).filter(
       (item) => item.session_id === session.id,
     );
@@ -175,6 +217,9 @@ export async function copyProgramWeek(input: {
         }
         groupId = groupIdMap.get(groupId)!;
       }
+      const blockId = exercise.block_id
+        ? (blockIdMap.get(exercise.block_id) ?? null)
+        : null;
       return {
         session_id: newSession.id,
         exercise_id: exercise.exercise_id,
@@ -189,7 +234,11 @@ export async function copyProgramWeek(input: {
         rest_seconds: sanitizeRestSeconds(exercise.rest_seconds),
         tempo: exercise.tempo ?? "",
         coach_note: exercise.coach_note,
-        superset_group_id: groupId,
+        superset_group_id: blockId ? null : groupId,
+        block_id: blockId,
+        intensity_kind: exercise.intensity_kind ?? null,
+        intensity_value: exercise.intensity_value ?? null,
+        target_cadence: exercise.target_cadence ?? null,
       };
     });
 
@@ -433,7 +482,7 @@ export async function updateSessionExercise(
   patch: {
     sets_count?: number;
     target_reps?: number;
-    target_unit?: "reps" | "meters" | "seconds";
+    target_unit?: TargetUnit;
     target_secondary_reps?: number | null;
     target_weight_kg?: number | null;
     target_percent?: number | null;
@@ -442,6 +491,10 @@ export async function updateSessionExercise(
     tempo?: string;
     coach_note?: string;
     superset_group_id?: string | null;
+    block_id?: string | null;
+    intensity_kind?: IntensityKind | null;
+    intensity_value?: string | null;
+    target_cadence?: number | null;
   },
 ) {
   await requireCoach();
@@ -608,7 +661,70 @@ export async function syncWeekDraft(weekId: string, payload: WeekSyncPayload) {
   }
 
   const groupIdMap = new Map<string, string>();
+  const blockIdMap = new Map<string, string>();
   const tempOffset = 100_000;
+
+  // Blocks d’abord (FK session_exercises.block_id)
+  for (const session of payload.sessions) {
+    const realSessionId = sessionIdMap.get(session.id);
+    if (!realSessionId) continue;
+
+    const blocks = session.blocks ?? [];
+    const keptBlockIds = new Set<string>();
+
+    for (let index = 0; index < blocks.length; index += 1) {
+      const block = blocks[index];
+      const fields = {
+        session_id: realSessionId,
+        sort_order: index,
+        block_type: block.block_type,
+        duration_seconds: block.duration_seconds,
+        emom_every_seconds: block.emom_every_seconds,
+        emom_mode: block.emom_mode,
+        reps_scheme: block.reps_scheme,
+        time_cap_seconds: block.time_cap_seconds,
+        interval_reps: block.interval_reps,
+        interval_rest_seconds: block.interval_rest_seconds,
+        interval_rest_type: block.interval_rest_type,
+      };
+
+      if (isLocalId(block.id)) {
+        const { data, error } = await supabase
+          .from("session_blocks")
+          .insert(fields)
+          .select("id")
+          .single();
+        if (error || !data) {
+          return { error: error?.message ?? "Impossible de créer le bloc." };
+        }
+        blockIdMap.set(block.id, data.id);
+        keptBlockIds.add(data.id);
+      } else {
+        const { error } = await supabase
+          .from("session_blocks")
+          .update(fields)
+          .eq("id", block.id);
+        if (error) return { error: error.message };
+        blockIdMap.set(block.id, block.id);
+        keptBlockIds.add(block.id);
+      }
+    }
+
+    const { data: existingBlocks } = await supabase
+      .from("session_blocks")
+      .select("id")
+      .eq("session_id", realSessionId);
+
+    for (const existing of existingBlocks ?? []) {
+      if (!keptBlockIds.has(existing.id)) {
+        const { error } = await supabase
+          .from("session_blocks")
+          .delete()
+          .eq("id", existing.id);
+        if (error) return { error: error.message };
+      }
+    }
+  }
 
   // Phase 1 : écrire tous les exercices (y compris déplacements inter-jours)
   // avec des sort_order temporaires, AVANT tout renumérotage.
@@ -630,11 +746,17 @@ export async function syncWeekDraft(weekId: string, payload: WeekSyncPayload) {
         }
       }
 
+      let blockId = exercise.block_id ?? null;
+      if (blockId) {
+        blockId = blockIdMap.get(blockId) ?? (isLocalId(blockId) ? null : blockId);
+      }
+
       const fields = {
         session_id: realSessionId,
         exercise_id: exercise.exercise_id,
         sort_order: tempOffset + index,
-        superset_group_id: supersetGroupId,
+        superset_group_id: null as string | null,
+        block_id: blockId,
         sets_count: exercise.sets_count,
         target_reps: exercise.target_reps,
         target_unit: exercise.target_unit ?? "reps",
@@ -645,7 +767,15 @@ export async function syncWeekDraft(weekId: string, payload: WeekSyncPayload) {
         rest_seconds: sanitizeRestSeconds(exercise.rest_seconds),
         tempo: exercise.tempo ?? "",
         coach_note: exercise.coach_note,
+        intensity_kind: exercise.intensity_kind ?? null,
+        intensity_value: exercise.intensity_value ?? null,
+        target_cadence: exercise.target_cadence ?? null,
       };
+
+      // Compat lecture : conserver le group id si pas de block
+      if (!blockId) {
+        fields.superset_group_id = supersetGroupId;
+      }
 
       if (isLocalId(exercise.id)) {
         const { error } = await supabase.from("session_exercises").insert(fields);
@@ -782,13 +912,20 @@ export async function fetchEditorWeek(weekId: string) {
   const sessionRows = sessions ?? [];
   const sessionIds = sessionRows.map((session) => session.id);
 
-  const { data: sessionExercises } = sessionIds.length
-    ? await supabase
-        .from("session_exercises")
-        .select("*")
-        .in("session_id", sessionIds)
-        .order("sort_order")
-    : { data: [] };
+  const [{ data: sessionExercises }, { data: sessionBlocks }] = sessionIds.length
+    ? await Promise.all([
+        supabase
+          .from("session_exercises")
+          .select("*")
+          .in("session_id", sessionIds)
+          .order("sort_order"),
+        supabase
+          .from("session_blocks")
+          .select("*")
+          .in("session_id", sessionIds)
+          .order("sort_order"),
+      ])
+    : [{ data: [] }, { data: [] }];
 
   const exerciseById = new Map((exercises ?? []).map((item) => [item.id, item]));
 
@@ -798,6 +935,9 @@ export async function fetchEditorWeek(weekId: string) {
       ...weekRow,
       sessions: sessionRows.map((session) => ({
         ...session,
+        blocks: (sessionBlocks ?? []).filter(
+          (block) => block.session_id === session.id,
+        ),
         session_exercises: (sessionExercises ?? [])
           .filter((item) => item.session_id === session.id)
           .map((item) => ({

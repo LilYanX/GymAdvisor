@@ -8,7 +8,12 @@ import {
   saveWorkoutTemplate,
 } from "@/lib/actions/templates";
 import { newLocalId } from "@/lib/editor-draft";
-import { MUSCLE_GROUP_LABELS, TARGET_UNIT_LABELS } from "@/lib/labels";
+import {
+  INTENSITY_KIND_LABELS,
+  MUSCLE_GROUP_LABELS,
+  TARGET_UNIT_LABELS,
+  type IntensityKind,
+} from "@/lib/labels";
 import type { Exercise, TargetUnit, WorkoutTemplateKind } from "@/lib/supabase/models";
 import { IconPlus, IconTrash } from "@/components/icons";
 import { useLoading } from "@/components/layout/LoadingProvider";
@@ -29,6 +34,9 @@ export type TemplateExerciseDraft = {
   tempo: string;
   coach_note: string;
   superset_group_id: string | null;
+  intensity_kind: IntensityKind | null;
+  intensity_value: string | null;
+  target_cadence: number | null;
 };
 
 export type TemplateDraft = {
@@ -109,6 +117,9 @@ export function SubProgramEditor({
           tempo: "",
           coach_note: "",
           superset_group_id: null,
+          intensity_kind: null,
+          intensity_value: null,
+          target_cadence: null,
         },
       ],
     }));
@@ -150,6 +161,9 @@ export function SubProgramEditor({
           tempo: item.tempo ?? "",
           coach_note: item.coach_note,
           superset_group_id: item.superset_group_id,
+          intensity_kind: item.intensity_kind ?? null,
+          intensity_value: item.intensity_value ?? null,
+          target_cadence: item.target_cadence ?? null,
         })),
       });
       setLoading(false);
@@ -304,7 +318,11 @@ export function SubProgramEditor({
                   Ajoute des exercices depuis la bibliothèque.
                 </p>
               ) : (
-                draft.exercises.map((item, index) => (
+                draft.exercises.map((item, index) => {
+                  const isCardio =
+                    item.exercise?.exercise_kind === "cardio" ||
+                    item.exercise?.muscle_group === "cardio";
+                  return (
                   <div
                     key={item.id}
                     className="rounded-lg border border-ga-border bg-ga-elevated p-3"
@@ -438,23 +456,114 @@ export function SubProgramEditor({
                           />
                         </label>
                       ) : null}
-                      <label className="col-span-2 text-xs text-ga-muted sm:col-span-3">
-                        Tempo
-                        <input
-                          value={item.tempo ?? ""}
-                          onChange={(event) =>
-                            setDraft((current) => ({
-                              ...current,
-                              exercises: current.exercises.map((exercise) =>
-                                exercise.id === item.id
-                                  ? { ...exercise, tempo: event.target.value }
-                                  : exercise,
-                              ),
-                            }))
-                          }
-                          className="mt-1 w-full rounded-md border border-ga-border bg-ga-card px-2 py-1 text-sm"
-                        />
-                      </label>
+                      {isCardio ? (
+                        <>
+                          <label className="text-xs text-ga-muted">
+                            Intensité
+                            <select
+                              value={item.intensity_kind ?? ""}
+                              onChange={(event) =>
+                                setDraft((current) => ({
+                                  ...current,
+                                  exercises: current.exercises.map((exercise) =>
+                                    exercise.id === item.id
+                                      ? {
+                                          ...exercise,
+                                          intensity_kind:
+                                            (event.target
+                                              .value as IntensityKind) || null,
+                                        }
+                                      : exercise,
+                                  ),
+                                }))
+                              }
+                              className="mt-1 w-full rounded-md border border-ga-border bg-ga-card px-2 py-1 text-sm"
+                            >
+                              <option value="">—</option>
+                              {(
+                                Object.keys(
+                                  INTENSITY_KIND_LABELS,
+                                ) as IntensityKind[]
+                              ).map((key) => (
+                                <option key={key} value={key}>
+                                  {INTENSITY_KIND_LABELS[key]}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <label className="text-xs text-ga-muted">
+                            Valeur intensité
+                            <input
+                              value={item.intensity_value ?? ""}
+                              placeholder="ex. 1'55 / Z4 / 220"
+                              onChange={(event) =>
+                                setDraft((current) => ({
+                                  ...current,
+                                  exercises: current.exercises.map((exercise) =>
+                                    exercise.id === item.id
+                                      ? {
+                                          ...exercise,
+                                          intensity_value:
+                                            event.target.value || null,
+                                        }
+                                      : exercise,
+                                  ),
+                                }))
+                              }
+                              className="mt-1 w-full rounded-md border border-ga-border bg-ga-card px-2 py-1 text-sm"
+                            />
+                          </label>
+                          <label className="text-xs text-ga-muted">
+                            Cadence (spm/rpm)
+                            <input
+                              type="number"
+                              min={0}
+                              value={item.target_cadence ?? ""}
+                              onChange={(event) => {
+                                const raw = event.target.value.trim();
+                                const n = raw === "" ? null : Number(raw);
+                                setDraft((current) => ({
+                                  ...current,
+                                  exercises: current.exercises.map((exercise) =>
+                                    exercise.id === item.id
+                                      ? {
+                                          ...exercise,
+                                          target_cadence:
+                                            n == null || !Number.isFinite(n)
+                                              ? null
+                                              : Math.round(n),
+                                        }
+                                      : exercise,
+                                  ),
+                                }));
+                              }}
+                              className="mt-1 w-full rounded-md border border-ga-border bg-ga-card px-2 py-1 text-sm"
+                            />
+                          </label>
+                          <p className="col-span-2 text-[11px] text-ga-muted sm:col-span-3">
+                            Charge, Tempo et % 1RM masqués pour un exercice
+                            cardio.
+                          </p>
+                        </>
+                      ) : (
+                        <label className="col-span-2 text-xs text-ga-muted sm:col-span-3">
+                          Tempo
+                          <input
+                            value={item.tempo ?? ""}
+                            onChange={(event) =>
+                              setDraft((current) => ({
+                                ...current,
+                                exercises: current.exercises.map((exercise) =>
+                                  exercise.id === item.id
+                                    ? { ...exercise, tempo: event.target.value }
+                                    : exercise,
+                                ),
+                              }))
+                            }
+                            className="mt-1 w-full rounded-md border border-ga-border bg-ga-card px-2 py-1 text-sm"
+                          />
+                        </label>
+                      )}
                       <label className="text-xs text-ga-muted">
                         Repos (s)
                         <input
@@ -494,7 +603,8 @@ export function SubProgramEditor({
                       </button>
                     ) : null}
                   </div>
-                ))
+                  );
+                })
               )}
             </div>
 
@@ -562,6 +672,9 @@ export function SubProgramEditor({
                             target_secondary_reps:
                               exercise.target_secondary_reps ?? null,
                             tempo: exercise.tempo ?? "",
+                            intensity_kind: exercise.intensity_kind ?? null,
+                            intensity_value: exercise.intensity_value ?? null,
+                            target_cadence: exercise.target_cadence ?? null,
                           })),
                         })
                       }

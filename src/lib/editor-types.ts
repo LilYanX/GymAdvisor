@@ -3,6 +3,7 @@ import type {
   Exercise,
   ProgramWeek,
   Session,
+  SessionBlock,
   SessionExercise,
   TargetUnit,
 } from "@/lib/supabase/models";
@@ -11,8 +12,11 @@ export type EditorSessionExercise = SessionExercise & {
   exercise: Exercise | null;
 };
 
+export type EditorSessionBlock = SessionBlock;
+
 export type EditorSession = Session & {
   session_exercises: EditorSessionExercise[];
+  blocks: EditorSessionBlock[];
 };
 
 export type EditorWeek = ProgramWeek & {
@@ -46,12 +50,23 @@ export type PreviousWeekPerfExercise = {
   comment: string | null;
 };
 
+export type PreviousWeekPerfBlock = {
+  sessionBlockId: string;
+  blockType: string;
+  durationSeconds: number | null;
+  scoreLabel: string | null;
+  rpe: number | null;
+  comment: string | null;
+  exerciseNames: string[];
+};
+
 export type PreviousWeekPerfSession = {
   sessionId: string;
   title: string;
   weekday: number;
   scheduledDate: string | null;
   exercises: PreviousWeekPerfExercise[];
+  blocks: PreviousWeekPerfBlock[];
 };
 
 export type PreviousWeekPerf = {

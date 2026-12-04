@@ -1,11 +1,13 @@
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { syncAthleteCurrentWeek } from "@/lib/athlete-week-sync";
 import type { Athlete, Profile } from "@/lib/supabase/models";
 
-export async function getAuthProfile(): Promise<{
+/** Une auth / profil par requête RSC (layout + page + loaders). */
+export const getAuthProfile = cache(async (): Promise<{
   profile: Profile;
-} | null> {
+} | null> => {
   const supabase = await createClient();
   const {
     data: { user },
@@ -20,7 +22,7 @@ export async function getAuthProfile(): Promise<{
 
   if (!profile) return null;
   return { profile };
-}
+});
 
 export async function requireCoach(): Promise<{
   profile: Profile;

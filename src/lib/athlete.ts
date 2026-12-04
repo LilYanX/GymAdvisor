@@ -117,6 +117,8 @@ async function loadWeekDays(
     const view: AthleteSessionView = {
       ...session,
       log: logBySession.get(session.id) ?? null,
+      blocks: [],
+      blockLogs: [],
       exercises: (sessionExercises ?? [])
         .filter((item) => item.session_id === session.id)
         .map((item) => ({
@@ -179,6 +181,8 @@ async function loadPastOverdue(
     const view: AthleteSessionView = {
       ...session,
       log,
+      blocks: [],
+      blockLogs: [],
       exercises: [],
     };
     return { session: view, kind: "missed" };
@@ -336,45 +340,64 @@ export async function getAthleteSession(
     return null;
   }
 
-  const [{ data: sessionExercises }, { data: log }] = await Promise.all([
-    supabase
-      .from("session_exercises")
-      .select("*")
-      .eq("session_id", session.id)
-      .order("sort_order"),
-    supabase
-      .from("session_logs")
-      .select("*")
-      .eq("session_id", session.id)
-      .eq("athlete_id", athlete.id)
-      .maybeSingle(),
-  ]);
+  const [{ data: sessionExercises }, { data: log }, { data: sessionBlocks }] =
+    await Promise.all([
+      supabase
+        .from("session_exercises")
+        .select("*")
+        .eq("session_id", session.id)
+        .order("sort_order"),
+      supabase
+        .from("session_logs")
+        .select("*")
+        .eq("session_id", session.id)
+        .eq("athlete_id", athlete.id)
+        .maybeSingle(),
+      supabase
+        .from("session_blocks")
+        .select("*")
+        .eq("session_id", session.id)
+        .order("sort_order"),
+    ]);
 
   const items = sessionExercises ?? [];
+  const blocks = sessionBlocks ?? [];
   const ids = items.map((item) => item.id);
   const exerciseIds = [...new Set(items.map((item) => item.exercise_id))];
+  const blockIds = blocks.map((block) => block.id);
 
-  const [{ data: exercises }, { data: setLogs }, { data: exerciseLogs }] =
-    await Promise.all([
-      exerciseIds.length
-        ? supabase.from("exercises").select("*").in("id", exerciseIds)
-        : Promise.resolve({ data: [] }),
-      ids.length
-        ? supabase
-            .from("set_logs")
-            .select("*")
-            .eq("athlete_id", athlete.id)
-            .in("session_exercise_id", ids)
-            .order("set_number")
-        : Promise.resolve({ data: [] }),
-      ids.length
-        ? supabase
-            .from("session_exercise_logs")
-            .select("*")
-            .eq("athlete_id", athlete.id)
-            .in("session_exercise_id", ids)
-        : Promise.resolve({ data: [] }),
-    ]);
+  const [
+    { data: exercises },
+    { data: setLogs },
+    { data: exerciseLogs },
+    { data: blockLogs },
+  ] = await Promise.all([
+    exerciseIds.length
+      ? supabase.from("exercises").select("*").in("id", exerciseIds)
+      : Promise.resolve({ data: [] }),
+    ids.length
+      ? supabase
+          .from("set_logs")
+          .select("*")
+          .eq("athlete_id", athlete.id)
+          .in("session_exercise_id", ids)
+          .order("set_number")
+      : Promise.resolve({ data: [] }),
+    ids.length
+      ? supabase
+          .from("session_exercise_logs")
+          .select("*")
+          .eq("athlete_id", athlete.id)
+          .in("session_exercise_id", ids)
+      : Promise.resolve({ data: [] }),
+    blockIds.length
+      ? supabase
+          .from("session_block_logs")
+          .select("*")
+          .eq("athlete_id", athlete.id)
+          .in("session_block_id", blockIds)
+      : Promise.resolve({ data: [] }),
+  ]);
 
   const exerciseById = new Map((exercises ?? []).map((item) => [item.id, item]));
   const feedbackById = new Map(
@@ -408,6 +431,8 @@ export async function getAthleteSession(
   return {
     ...session,
     log: log ?? null,
+    blocks,
+    blockLogs: blockLogs ?? [],
     exercises: items.map((item) => {
       const exercise = exerciseById.get(item.exercise_id) ?? null;
       const variantOptions =

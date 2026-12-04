@@ -7,8 +7,10 @@ import {
 } from "@/lib/actions/exercises";
 import {
   DIFFICULTY_LEVEL_LABELS,
+  EXERCISE_KIND_LABELS,
   MUSCLE_GROUP_LABELS,
   type DifficultyLevel,
+  type ExerciseKind,
 } from "@/lib/labels";
 import { uploadExerciseVideo } from "@/lib/storage/exercise-videos";
 import { useLoading } from "@/components/layout/LoadingProvider";
@@ -22,6 +24,7 @@ export function ExerciseForm() {
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
+  const [exerciseKind, setExerciseKind] = useState<ExerciseKind>("renfo");
 
   useEffect(() => {
     if (state.error) setUploading(false);
@@ -77,6 +80,23 @@ export function ExerciseForm() {
           {(Object.keys(MUSCLE_GROUP_LABELS) as MuscleGroup[]).map((group) => (
             <option key={group} value={group}>
               {MUSCLE_GROUP_LABELS[group]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="min-w-0 text-sm">
+        <span className="mb-1.5 block text-ga-muted">Type</span>
+        <select
+          name="exercise_kind"
+          className="w-full rounded-lg border border-ga-border bg-ga-elevated px-3 py-2 outline-none focus:border-ga-lime"
+          value={exerciseKind}
+          onChange={(event) =>
+            setExerciseKind(event.target.value as ExerciseKind)
+          }
+        >
+          {(Object.keys(EXERCISE_KIND_LABELS) as ExerciseKind[]).map((kind) => (
+            <option key={kind} value={kind}>
+              {EXERCISE_KIND_LABELS[kind]}
             </option>
           ))}
         </select>
@@ -156,19 +176,21 @@ export function ExerciseForm() {
           className="w-full rounded-lg border border-ga-border bg-ga-elevated px-3 py-2 outline-none focus:border-ga-lime"
         />
       </label>
-      <label className="min-w-0 text-sm sm:col-span-2 xl:col-span-3">
-        <span className="mb-1.5 block text-ga-muted">
-          Formule 1RM estimée (optionnel)
-        </span>
-        <input
-          name="one_rm_formula"
-          placeholder="ex. poids * (1 + reps / 30)"
-          className="w-full rounded-lg border border-ga-border bg-ga-elevated px-3 py-2 font-mono text-sm outline-none focus:border-ga-lime"
-        />
-        <span className="mt-1.5 block text-xs text-ga-muted">
-          Variables : poids (ou weight), reps. Opérateurs : + − * / ( ).
-        </span>
-      </label>
+      {exerciseKind !== "cardio" ? (
+        <label className="min-w-0 text-sm sm:col-span-2 xl:col-span-3">
+          <span className="mb-1.5 block text-ga-muted">
+            Formule 1RM estimée (optionnel)
+          </span>
+          <input
+            name="one_rm_formula"
+            placeholder="ex. poids * (1 + reps / 30)"
+            className="w-full rounded-lg border border-ga-border bg-ga-elevated px-3 py-2 font-mono text-sm outline-none focus:border-ga-lime"
+          />
+          <span className="mt-1.5 block text-xs text-ga-muted">
+            Variables : poids (ou weight), reps. Opérateurs : + − * / ( ).
+          </span>
+        </label>
+      ) : null}
       {uploadError || state.error ? (
         <p className="text-sm text-ga-red sm:col-span-2 xl:col-span-3">
           {uploadError ?? state.error}

@@ -3,8 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { requireCoach } from "@/lib/auth";
 import { isLocalId, sanitizeRestSeconds } from "@/lib/editor-draft";
+import { getExerciseLibrary } from "@/lib/exercise-library";
 import { createClient } from "@/lib/supabase/server";
-import type { TargetUnit, WorkoutTemplateKind } from "@/lib/supabase/models";
+import type {
+  IntensityKind,
+  TargetUnit,
+  WorkoutTemplateKind,
+} from "@/lib/supabase/models";
 
 export type TemplateExercisePayload = {
   exercise_id: string;
@@ -20,6 +25,9 @@ export type TemplateExercisePayload = {
   tempo: string;
   coach_note: string;
   superset_group_id: string | null;
+  intensity_kind: IntensityKind | null;
+  intensity_value: string | null;
+  target_cadence: number | null;
 };
 
 export type TemplatePayload = {
@@ -46,7 +54,7 @@ export async function listWorkoutTemplates() {
   if (error) return { error: error.message, templates: [] };
 
   const ids = (templates ?? []).map((item) => item.id);
-  const { data: exercises } = ids.length
+  const { data: templateExercises } = ids.length
     ? await supabase
         .from("workout_template_exercises")
         .select("*")
@@ -54,14 +62,15 @@ export async function listWorkoutTemplates() {
         .order("sort_order")
     : { data: [] };
 
-  const { data: library } = await supabase.from("exercises").select("*");
-  const exerciseById = new Map((library ?? []).map((item) => [item.id, item]));
+  // Réutilise la lib mise en cache (même requête RSC que getEditorData).
+  const library = await getExerciseLibrary();
+  const exerciseById = new Map(library.map((item) => [item.id, item]));
 
   return {
     error: null,
     templates: (templates ?? []).map((template) => ({
       ...template,
-      exercises: (exercises ?? [])
+      exercises: (templateExercises ?? [])
         .filter((item) => item.template_id === template.id)
         .map((item) => ({
           ...item,
@@ -141,6 +150,9 @@ export async function saveWorkoutTemplate(
         tempo: exercise.tempo ?? "",
         coach_note: exercise.coach_note,
         superset_group_id: groupId,
+        intensity_kind: exercise.intensity_kind ?? null,
+        intensity_value: exercise.intensity_value ?? null,
+        target_cadence: exercise.target_cadence ?? null,
       };
     });
     const { error } = await supabase.from("workout_template_exercises").insert(rows);

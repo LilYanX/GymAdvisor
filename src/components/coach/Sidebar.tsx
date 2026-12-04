@@ -68,6 +68,7 @@ export function Sidebar({
             <Link
               key={item.href}
               href={item.href}
+              prefetch={false}
               title={item.label}
               className={`flex items-center rounded-lg text-sm transition ${
                 collapsed
@@ -97,6 +98,7 @@ export function Sidebar({
         >
           <Link
             href="/profil"
+            prefetch={false}
             title="Mon profil"
             className={`flex h-9 w-9 items-center justify-center rounded-lg border transition ${
               pathname === "/profil"

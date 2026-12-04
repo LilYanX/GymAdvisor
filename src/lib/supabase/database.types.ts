@@ -129,6 +129,7 @@ export type Database = {
           one_rm_formula: string | null;
           difficulty_level: "basique" | "intermediaire" | "avance" | null;
           variant_group_id: string | null;
+          exercise_kind: "renfo" | "cardio";
           created_at: string;
           updated_at: string;
         };
@@ -143,6 +144,7 @@ export type Database = {
           one_rm_formula?: string | null;
           difficulty_level?: "basique" | "intermediaire" | "avance" | null;
           variant_group_id?: string | null;
+          exercise_kind?: "renfo" | "cardio";
           created_at?: string;
           updated_at?: string;
         };
@@ -157,6 +159,7 @@ export type Database = {
           one_rm_formula?: string | null;
           difficulty_level?: "basique" | "intermediaire" | "avance" | null;
           variant_group_id?: string | null;
+          exercise_kind?: "renfo" | "cardio";
           created_at?: string;
           updated_at?: string;
         };
@@ -278,6 +281,17 @@ export type Database = {
           tempo: string;
           coach_note: string;
           superset_group_id: string | null;
+          block_id: string | null;
+          intensity_kind:
+            | "allure"
+            | "vitesse"
+            | "watts"
+            | "pct_vma"
+            | "zone_fc"
+            | "cadence"
+            | null;
+          intensity_value: string | null;
+          target_cadence: number | null;
           created_at: string;
           updated_at: string;
         };
@@ -297,6 +311,17 @@ export type Database = {
           tempo?: string;
           coach_note?: string;
           superset_group_id?: string | null;
+          block_id?: string | null;
+          intensity_kind?:
+            | "allure"
+            | "vitesse"
+            | "watts"
+            | "pct_vma"
+            | "zone_fc"
+            | "cadence"
+            | null;
+          intensity_value?: string | null;
+          target_cadence?: number | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -316,6 +341,17 @@ export type Database = {
           tempo?: string;
           coach_note?: string;
           superset_group_id?: string | null;
+          block_id?: string | null;
+          intensity_kind?:
+            | "allure"
+            | "vitesse"
+            | "watts"
+            | "pct_vma"
+            | "zone_fc"
+            | "cadence"
+            | null;
+          intensity_value?: string | null;
+          target_cadence?: number | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -332,6 +368,138 @@ export type Database = {
             columns: ["exercise_id"];
             isOneToOne: false;
             referencedRelation: "exercises";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "session_exercises_block_id_fkey";
+            columns: ["block_id"];
+            isOneToOne: false;
+            referencedRelation: "session_blocks";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      session_blocks: {
+        Row: {
+          id: string;
+          session_id: string;
+          sort_order: number;
+          block_type: "classic" | "emom" | "amrap" | "fortime" | "intervals";
+          duration_seconds: number | null;
+          emom_every_seconds: number | null;
+          emom_mode: "same" | "alternate" | null;
+          reps_scheme: string | null;
+          time_cap_seconds: number | null;
+          interval_reps: number | null;
+          interval_rest_seconds: number | null;
+          interval_rest_type: "active" | "passive" | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          session_id: string;
+          sort_order?: number;
+          block_type?: "classic" | "emom" | "amrap" | "fortime" | "intervals";
+          duration_seconds?: number | null;
+          emom_every_seconds?: number | null;
+          emom_mode?: "same" | "alternate" | null;
+          reps_scheme?: string | null;
+          time_cap_seconds?: number | null;
+          interval_reps?: number | null;
+          interval_rest_seconds?: number | null;
+          interval_rest_type?: "active" | "passive" | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          session_id?: string;
+          sort_order?: number;
+          block_type?: "classic" | "emom" | "amrap" | "fortime" | "intervals";
+          duration_seconds?: number | null;
+          emom_every_seconds?: number | null;
+          emom_mode?: "same" | "alternate" | null;
+          reps_scheme?: string | null;
+          time_cap_seconds?: number | null;
+          interval_reps?: number | null;
+          interval_rest_seconds?: number | null;
+          interval_rest_type?: "active" | "passive" | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "session_blocks_session_id_fkey";
+            columns: ["session_id"];
+            isOneToOne: false;
+            referencedRelation: "sessions";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      session_block_logs: {
+        Row: {
+          id: string;
+          session_block_id: string;
+          athlete_id: string;
+          emom_success_count: number | null;
+          emom_failed_minutes: number[];
+          amrap_rounds: number | null;
+          amrap_extra_reps: number | null;
+          fortime_seconds: number | null;
+          fortime_reps_done: number | null;
+          interval_splits: unknown;
+          rpe: number | null;
+          comment: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          session_block_id: string;
+          athlete_id: string;
+          emom_success_count?: number | null;
+          emom_failed_minutes?: number[];
+          amrap_rounds?: number | null;
+          amrap_extra_reps?: number | null;
+          fortime_seconds?: number | null;
+          fortime_reps_done?: number | null;
+          interval_splits?: unknown;
+          rpe?: number | null;
+          comment?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          session_block_id?: string;
+          athlete_id?: string;
+          emom_success_count?: number | null;
+          emom_failed_minutes?: number[];
+          amrap_rounds?: number | null;
+          amrap_extra_reps?: number | null;
+          fortime_seconds?: number | null;
+          fortime_reps_done?: number | null;
+          interval_splits?: unknown;
+          rpe?: number | null;
+          comment?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "session_block_logs_session_block_id_fkey";
+            columns: ["session_block_id"];
+            isOneToOne: false;
+            referencedRelation: "session_blocks";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "session_block_logs_athlete_id_fkey";
+            columns: ["athlete_id"];
+            isOneToOne: false;
+            referencedRelation: "athletes";
             referencedColumns: ["id"];
           },
         ];
@@ -782,6 +950,16 @@ export type Database = {
           tempo: string;
           coach_note: string;
           superset_group_id: string | null;
+          intensity_kind:
+            | "allure"
+            | "vitesse"
+            | "watts"
+            | "pct_vma"
+            | "zone_fc"
+            | "cadence"
+            | null;
+          intensity_value: string | null;
+          target_cadence: number | null;
           created_at: string;
           updated_at: string;
         };
@@ -801,6 +979,16 @@ export type Database = {
           tempo?: string;
           coach_note?: string;
           superset_group_id?: string | null;
+          intensity_kind?:
+            | "allure"
+            | "vitesse"
+            | "watts"
+            | "pct_vma"
+            | "zone_fc"
+            | "cadence"
+            | null;
+          intensity_value?: string | null;
+          target_cadence?: number | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -820,6 +1008,16 @@ export type Database = {
           tempo?: string;
           coach_note?: string;
           superset_group_id?: string | null;
+          intensity_kind?:
+            | "allure"
+            | "vitesse"
+            | "watts"
+            | "pct_vma"
+            | "zone_fc"
+            | "cadence"
+            | null;
+          intensity_value?: string | null;
+          target_cadence?: number | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -955,7 +1153,14 @@ export type Database = {
       reminder_kind: "session_fill" | "week_prepare" | "payment" | "check_in";
       reminder_channel: "email";
       workout_template_kind: "day" | "block";
-      target_unit: "reps" | "meters" | "seconds" | "minutes" | "respirations";
+      target_unit:
+        | "reps"
+        | "meters"
+        | "seconds"
+        | "minutes"
+        | "respirations"
+        | "calories"
+        | "kilometers";
     };
     CompositeTypes: {
       [_ in never]: never;

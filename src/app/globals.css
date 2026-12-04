@@ -59,6 +59,8 @@ html,
 body {
   background: var(--ga-bg);
   color: var(--ga-fg);
+  /* Évite le pull-to-refresh navigateur (reset des chronos de séance). */
+  overscroll-behavior-y: none;
 }
 
 input,

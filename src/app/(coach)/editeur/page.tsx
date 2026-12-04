@@ -1,8 +1,7 @@
 import Link from "next/link";
 import { getEditorData } from "@/lib/editor";
 import { listWorkoutTemplates } from "@/lib/actions/templates";
-import { requireCoach } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { getExerciseLibrary } from "@/lib/exercise-library";
 import { EditorAthletesTable } from "@/components/editor/EditorAthletesTable";
 import { EditorWorkspace } from "@/components/editor/EditorWorkspace";
 import type { SavedTemplate } from "@/components/editor/SubProgramEditor";
@@ -26,18 +25,13 @@ export default async function EditorPage({ searchParams }: Props) {
   const templates = (templatesResult.templates ?? []) as SavedTemplate[];
 
   if (!result.ok) {
-    await requireCoach();
-    const supabase = await createClient();
-    const { data: library } = await supabase
-      .from("exercises")
-      .select("*")
-      .order("name");
+    const library = await getExerciseLibrary();
 
     return (
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <EditorWorkspace
           templates={templates}
-          library={library ?? []}
+          library={library}
           defaultTab={defaultTab}
           programFallback={
             <div className="flex w-full min-w-0 flex-col gap-6 p-8">
