@@ -36,6 +36,8 @@ import {
 } from "@/lib/labels";
 import { toDatetimeLocalValue } from "@/lib/session-timing";
 import { useDisablePullToRefresh } from "@/hooks/useDisablePullToRefresh";
+import { ExerciseDescription } from "@/components/exercise/ExerciseDescription";
+import { useI18n } from "@/lib/i18n/context";
 import type { Exercise } from "@/lib/supabase/models";
 
 type SetDraft = {
@@ -111,6 +113,7 @@ function ExercisePanel({
   compact?: boolean;
   disabled: boolean;
 }) {
+  const { locale } = useI18n();
   const [cuesOpen, setCuesOpen] = useState(false);
   const display = resolveDisplayExercise(item, draft);
   const videoUrl = display?.video_url;
@@ -231,15 +234,15 @@ function ExercisePanel({
       ) : null}
 
       {cuesOpen && cues.length > 0 ? (
-        <ol
-          className={`mt-3 list-decimal space-y-2 pl-5 text-ga-muted ${
-            compact ? "text-sm" : "text-base"
-          }`}
-        >
-          {cues.slice(0, 6).map((cue) => (
-            <li key={cue}>{cue}</li>
-          ))}
-        </ol>
+        <ExerciseDescription
+          cues={cues}
+          locale={locale}
+          maxCues={6}
+          className="mt-3"
+          cuesClassName={
+            compact ? "text-sm text-ga-muted" : "text-base text-ga-muted"
+          }
+        />
       ) : null}
 
       {/* 1. Séries / tempo / repos — gras blanc */}

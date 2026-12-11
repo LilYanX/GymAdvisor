@@ -3,6 +3,7 @@ import { signOut } from "@/lib/actions/auth";
 import { getAthleteDashboardBundle } from "@/lib/dashboard-metrics";
 import { parseDashboardDate } from "@/lib/dates";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
+import { LanguageSettingsRow } from "@/components/i18n/LanguageSettingsRow";
 import { AthleteMetricsDashboard } from "@/components/dashboard/AthleteMetricsDashboard";
 import { AthleteProfileEditor } from "@/components/athlete/AthleteProfileEditor";
 import { getAthleteBodyLogs } from "@/lib/actions/athlete-profile";
@@ -97,10 +98,9 @@ export default async function MoiPage({ searchParams }: Props) {
       </div>
 
       <section className="mt-4 overflow-hidden rounded-2xl border border-ga-border bg-ga-card">
-        <div className="flex items-center justify-between gap-3 px-4 py-3.5">
-          <div>
-            <p className="text-sm font-medium">Apparence</p>
-          </div>
+        <LanguageSettingsRow />
+        <div className="flex items-center justify-between gap-3 border-t border-ga-border px-4 py-3.5">
+          <p className="text-sm font-medium">Apparence</p>
           <ThemeToggle />
         </div>
       </section>

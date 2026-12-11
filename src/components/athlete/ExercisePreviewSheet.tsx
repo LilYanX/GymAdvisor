@@ -2,6 +2,8 @@
 
 import { useEffect } from "react";
 import { ExerciseMedia } from "@/components/media/ExerciseMedia";
+import { ExerciseDescription } from "@/components/exercise/ExerciseDescription";
+import { useI18n } from "@/lib/i18n/context";
 
 type Props = {
   open: boolean;
@@ -11,6 +13,7 @@ type Props = {
   prescription: string;
   details?: string | null;
   cues?: string[] | null;
+  vigilancePoints?: string | null;
 };
 
 export function ExercisePreviewSheet({
@@ -21,7 +24,10 @@ export function ExercisePreviewSheet({
   prescription,
   details,
   cues,
+  vigilancePoints,
 }: Props) {
+  const { locale, t } = useI18n();
+
   useEffect(() => {
     if (!open) return;
     function onKey(event: KeyboardEvent) {
@@ -37,7 +43,7 @@ export function ExercisePreviewSheet({
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
       <button
         type="button"
-        aria-label="Fermer"
+        aria-label={t.common.close}
         className="absolute inset-0 bg-black/60"
         onClick={onClose}
       />
@@ -57,7 +63,7 @@ export function ExercisePreviewSheet({
             onClick={onClose}
             className="shrink-0 rounded-lg border border-ga-border bg-ga-elevated px-2.5 py-1 text-sm text-ga-muted hover:text-ga-fg"
           >
-            Fermer
+            {t.common.close}
           </button>
         </div>
 
@@ -73,13 +79,13 @@ export function ExercisePreviewSheet({
           <p className="mt-3 text-sm text-ga-muted">{details}</p>
         ) : null}
 
-        {cues && cues.length > 0 ? (
-          <ol className="mt-3 list-decimal space-y-1 pl-4 text-sm text-ga-muted">
-            {cues.slice(0, 8).map((cue) => (
-              <li key={cue}>{cue}</li>
-            ))}
-          </ol>
-        ) : null}
+        <ExerciseDescription
+          cues={cues}
+          vigilancePoints={vigilancePoints}
+          locale={locale}
+          maxCues={8}
+          className="mt-3"
+        />
       </div>
     </div>
   );

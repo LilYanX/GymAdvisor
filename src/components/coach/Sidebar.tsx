@@ -14,14 +14,8 @@ import {
   IconUser,
 } from "@/components/icons";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
-
-const NAV = [
-  { href: "/", label: "Tableau de bord", icon: IconLayout },
-  { href: "/sportifs", label: "Sportifs", icon: IconUsers },
-  { href: "/editeur", label: "Éditeur de programme", icon: IconEditor },
-  { href: "/bibliotheque", label: "Bibliothèque", icon: IconLibrary },
-  { href: "/paiements", label: "Paiements", icon: IconBell },
-];
+import { LanguageToggle } from "@/components/i18n/LanguageToggle";
+import { useI18n } from "@/lib/i18n/context";
 
 export function Sidebar({
   collapsed,
@@ -31,6 +25,15 @@ export function Sidebar({
   onToggle: () => void;
 }) {
   const pathname = usePathname();
+  const { t } = useI18n();
+
+  const NAV = [
+    { href: "/", label: t.nav.dashboard, icon: IconLayout },
+    { href: "/sportifs", label: t.nav.athletes, icon: IconUsers },
+    { href: "/editeur", label: t.nav.editor, icon: IconEditor },
+    { href: "/bibliotheque", label: t.nav.library, icon: IconLibrary },
+    { href: "/paiements", label: t.nav.payments, icon: IconBell },
+  ];
 
   return (
     <aside
@@ -99,7 +102,7 @@ export function Sidebar({
           <Link
             href="/profil"
             prefetch={false}
-            title="Mon profil"
+            title={t.nav.profile}
             className={`flex h-9 w-9 items-center justify-center rounded-lg border transition ${
               pathname === "/profil"
                 ? "border-ga-lime bg-ga-lime/15 text-ga-lime"
@@ -108,11 +111,16 @@ export function Sidebar({
           >
             <IconUser className="h-4 w-4" />
           </Link>
-          {!collapsed ? <ThemeToggle /> : null}
+          {!collapsed ? (
+            <div className="flex items-center gap-2">
+              <LanguageToggle />
+              <ThemeToggle />
+            </div>
+          ) : null}
           <form action={signOut}>
             <button
               type="submit"
-              title="Se déconnecter"
+              title={t.common.logout}
               className="flex h-9 w-9 items-center justify-center rounded-lg border border-ga-border bg-ga-elevated text-ga-muted hover:text-ga-fg"
             >
               <IconLogout className="h-4 w-4" />

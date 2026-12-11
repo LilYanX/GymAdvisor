@@ -22,6 +22,7 @@ import {
   moveBlockLocal,
   moveSessionExerciseLocal,
   removeBlockLocal,
+  remapSessionIds,
   removeSessionExerciseLocal,
   serializeWeekForSync,
   unlinkFromSupersetLocal,
@@ -40,8 +41,6 @@ import {
   formatPrescriptionQuantity,
   formatRest,
   INTENSITY_KIND_LABELS,
-  MUSCLE_GROUP_LABELS,
-  SESSION_TYPE_LABELS,
   TARGET_UNIT_LABELS,
   WEEKDAYS,
   weekdayLabel,
@@ -63,6 +62,8 @@ import { useLoading } from "@/components/layout/LoadingProvider";
 import { SessionDatePicker } from "@/components/editor/SessionDatePicker";
 import { PreviousWeekPerfPanel } from "@/components/editor/PreviousWeekPerfPanel";
 import { isoWeekday } from "@/lib/dates";
+import { useI18n } from "@/lib/i18n/context";
+import type { Dictionary } from "@/lib/i18n/dictionaries";
 
 type ExerciseGroup =
   | {
@@ -213,10 +214,14 @@ function patchSessionInWeek(
   };
 }
 
-function editorWeekStatusLabel(week: EditorWeek, dirty: boolean): string {
-  if (dirty) return "Modifications non enregistrées";
-  if (week.status === "published") return "Publiée · visible sportif";
-  return "Brouillon enregistré · non visible sportif";
+function editorWeekStatusLabel(
+  week: EditorWeek,
+  dirty: boolean,
+  t: Dictionary,
+): string {
+  if (dirty) return t.common.unsavedChanges;
+  if (week.status === "published") return t.editor.publishedStatus;
+  return t.editor.draftStatus;
 }
 
 export function ProgramEditor({
@@ -228,6 +233,14 @@ export function ProgramEditor({
 }) {
   const router = useRouter();
   const { setLoading } = useLoading();
+  const { t } = useI18n();
+  const localizedWeekdays = WEEKDAYS.map((day, index) => ({
+    ...day,
+    label: t.labels.weekdays[index] ?? day.label,
+  }));
+  const localizedWeekdayLabel = (weekday: number) =>
+    localizedWeekdays.find((day) => day.value === weekday)?.label ??
+    weekdayLabel(weekday);
   const [creatingWeek, startCreateWeek] = useTransition();
   const [publishing, setPublishing] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
@@ -275,7 +288,7 @@ export function ProgramEditor({
   }, [editorWeek, selectedSessionId]);
 
   const usedDays = new Set(editorWeek?.sessions.map((session) => session.weekday) ?? []);
-  const freeDays = WEEKDAYS.filter((day) => !usedDays.has(day.value));
+  const freeDays = localizedWeekdays.filter((day) => !usedDays.has(day.value));
 
   const filteredExercises = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -336,6 +349,14 @@ export function ProgramEditor({
     setError(null);
   }
 
+  function applySyncedIds(
+    base: EditorWeek,
+    sessionIdMap: Record<string, string> | undefined,
+  ): EditorWeek {
+    if (!sessionIdMap || Object.keys(sessionIdMap).length === 0) return base;
+    return remapSessionIds(base, sessionIdMap);
+  }
+
   function saveDraft() {
     const currentWeek = draftWeek ?? week;
     if (!currentWeek) return;
@@ -349,6 +370,16 @@ export function ProgramEditor({
           currentWeek.id,
           serializeWeekForSync(currentWeek),
         );
+        if (synced.sessionIdMap) {
+          setDraftWeek((current) =>
+            current
+              ? applySyncedIds(
+                  { ...current, status: "draft" },
+                  synced.sessionIdMap,
+                )
+              : current,
+          );
+        }
         if (synced.error) {
           setError(synced.error);
           return;
@@ -378,12 +409,16 @@ export function ProgramEditor({
           currentWeek.id,
           serializeWeekForSync(currentWeek),
         );
+        const weekAfterSync = applySyncedIds(currentWeek, synced.sessionIdMap);
+        if (synced.sessionIdMap) {
+          setDraftWeek({ ...weekAfterSync, status: "draft" });
+        }
         if (synced.error) {
           setError(synced.error);
           return;
         }
 
-        const published = await publishWeek(currentWeek.id);
+        const published = await publishWeek(weekAfterSync.id);
         if (published.error) {
           setError(published.error);
           return;
@@ -487,12 +522,12 @@ export function ProgramEditor({
       <header className="flex items-center justify-between gap-4 border-b border-ga-border px-6 py-4">
         <div>
           <h1 className="text-xl font-semibold">
-            Semaine {data.weekNumber} - {data.athlete.first_name}
+            {t.editor.week} {data.weekNumber} - {data.athlete.first_name}
           </h1>
           <p className="mt-1 text-sm text-ga-muted">
             {editorWeek
-              ? editorWeekStatusLabel(editorWeek, dirty)
-              : "Cette semaine n’existe pas encore."}
+              ? editorWeekStatusLabel(editorWeek, dirty, t)
+              : t.editor.weekMissing}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -655,11 +690,11 @@ export function ProgramEditor({
             onWheel={(event) => scrollContainerOnWheel(libraryScrollRef.current, event)}
           >
             <div className="shrink-0 border-b border-ga-border p-4">
-              <p className="text-sm font-medium">Bibliothèque</p>
+              <p className="text-sm font-medium">{t.editor.library}</p>
               <input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Rechercher un exercice"
+                placeholder={t.editor.searchExercise}
                 className="mt-3 w-full rounded-lg border border-ga-border bg-ga-elevated px-3 py-2 text-sm outline-none focus:border-ga-lime"
               />
             </div>
@@ -727,7 +762,7 @@ export function ProgramEditor({
                         {exercise.name}
                       </p>
                       <p className="mt-0.5 text-[10px] text-ga-muted">
-                        {MUSCLE_GROUP_LABELS[exercise.muscle_group]}
+                        {t.labels.muscleGroups[exercise.muscle_group]}
                       </p>
                     </button>
                   ))}
@@ -778,7 +813,7 @@ export function ProgramEditor({
                     className="w-full px-4 pt-4 text-left"
                   >
                     <p className="text-xs text-ga-muted">
-                      {weekdayLabel(session.weekday)}
+                      {localizedWeekdayLabel(session.weekday)}
                     </p>
                   </button>
                   <div className="flex items-start gap-2 px-4 pb-3">
@@ -864,10 +899,10 @@ export function ProgramEditor({
                     }
                     className="mx-4 mb-2 w-[calc(100%-2rem)] rounded-md border border-ga-border bg-ga-elevated px-2 py-1 text-xs"
                   >
-                    {(Object.keys(SESSION_TYPE_LABELS) as SessionType[]).map(
+                    {(Object.keys(t.labels.sessionTypes) as SessionType[]).map(
                       (type) => (
                         <option key={type} value={type}>
-                          {SESSION_TYPE_LABELS[type]}
+                          {t.labels.sessionTypes[type]}
                         </option>
                       ),
                     )}
@@ -1250,7 +1285,7 @@ export function ProgramEditor({
               {freeDays.length > 0 ? (
                 <div className="flex h-full shrink-0 items-center self-stretch">
                 <div className="flex w-64 flex-col gap-2 rounded-xl border border-dashed border-ga-border p-4">
-                  <p className="text-sm font-medium">Ajouter un jour</p>
+                  <p className="text-sm font-medium">{t.editor.addDay}</p>
                   {freeDays.map((day) => (
                     <button
                       key={day.value}
@@ -1298,10 +1333,10 @@ export function ProgramEditor({
               {error ? (
                 <span className="text-ga-red">{error}</span>
               ) : (
-                editorWeekStatusLabel(editorWeek, dirty)
+                editorWeekStatusLabel(editorWeek, dirty, t)
               )}
-              {savingDraft ? " · Enregistrement…" : ""}
-              {publishing ? " · Publication…" : ""}
+              {savingDraft ? ` · ${t.editor.saving}` : ""}
+              {publishing ? ` · ${t.editor.publishing}` : ""}
             </p>
             <div className="flex flex-wrap gap-2">
               <button
@@ -1310,7 +1345,7 @@ export function ProgramEditor({
                 onClick={saveDraft}
                 className="rounded-lg border border-ga-border px-4 py-2 text-sm font-medium text-ga-fg hover:bg-ga-elevated disabled:opacity-60"
               >
-                Enregistrer le brouillon
+                {t.editor.saveDraft}
               </button>
               <button
                 type="button"
@@ -1318,7 +1353,7 @@ export function ProgramEditor({
                 onClick={publish}
                 className="rounded-lg bg-ga-lime px-4 py-2 text-sm font-semibold text-black hover:bg-lime-300 disabled:opacity-60"
               >
-                Publier la semaine
+                {t.editor.publishWeek}
               </button>
             </div>
           </div>

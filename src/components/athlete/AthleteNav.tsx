@@ -3,15 +3,17 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { IconCalendar, IconHome, IconUser } from "@/components/icons";
-
-const ITEMS = [
-  { href: "/app", label: "Accueil", icon: IconHome },
-  { href: "/app/programme", label: "Programme", icon: IconCalendar },
-  { href: "/app/moi", label: "Profil", icon: IconUser },
-];
+import { useI18n } from "@/lib/i18n/context";
 
 export function AthleteNav() {
   const pathname = usePathname();
+  const { t } = useI18n();
+
+  const ITEMS = [
+    { href: "/app", label: t.nav.home, icon: IconHome },
+    { href: "/app/programme", label: t.nav.program, icon: IconCalendar },
+    { href: "/app/moi", label: t.athlete.profile, icon: IconUser },
+  ];
 
   return (
     <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-ga-border bg-ga-panel pb-[env(safe-area-inset-bottom)]">

@@ -75,9 +75,13 @@ async function loadWeekDays(
     .order("week_number");
 
   const published = weeks ?? [];
+  // Ne jamais sauter vers une semaine plus récente que current_week
+  // (ex. coach qui publie S+1 pendant que le sportif est encore sur S).
   const week =
     published.find((item) => item.week_number === athlete.current_week) ??
-    published.at(-1) ??
+    published
+      .filter((item) => item.week_number <= athlete.current_week)
+      .at(-1) ??
     null;
 
   if (!week) return { week: null, days: [] };

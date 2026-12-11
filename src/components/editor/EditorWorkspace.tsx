@@ -8,6 +8,7 @@ import {
   SubProgramEditor,
   type SavedTemplate,
 } from "@/components/editor/SubProgramEditor";
+import { useI18n } from "@/lib/i18n/context";
 
 type TabId = "program" | "subprogram";
 
@@ -30,6 +31,7 @@ export function EditorWorkspace({
 }) {
   const [tab, setTab] = useState<TabId>(defaultTab);
   const [templates, setTemplates] = useState(initialTemplates);
+  const { t } = useI18n();
 
   useEffect(() => {
     setTemplates(initialTemplates);
@@ -48,7 +50,7 @@ export function EditorWorkspace({
                 : "text-ga-muted hover:text-ga-fg"
             }`}
           >
-            Programme
+            {t.editor.program}
           </button>
           <button
             type="button"
@@ -59,7 +61,7 @@ export function EditorWorkspace({
                 : "text-ga-muted hover:text-ga-fg"
             }`}
           >
-            Sous-programme
+            {t.editor.subprogram}
           </button>
         </div>
       </div>

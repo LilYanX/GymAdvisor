@@ -584,7 +584,7 @@ export async function syncWeekDraft(weekId: string, payload: WeekSyncPayload) {
 
   const { data: existingSessions } = await supabase
     .from("sessions")
-    .select("id")
+    .select("id, weekday")
     .eq("program_week_id", weekId);
 
   const keptSessionIds = new Set(
@@ -599,6 +599,31 @@ export async function syncWeekDraft(weekId: string, payload: WeekSyncPayload) {
   }
 
   const sessionIdMap = new Map<string, string>();
+  const existingKept = (existingSessions ?? []).filter((session) =>
+    keptSessionIds.has(session.id),
+  );
+
+  // Phase 0 : garer les séances existantes sur des weekdays temporaires
+  // (101–107) pour éviter un conflit unique lors d’échanges / ajouts de jours.
+  // Sans cela, un INSERT ou UPDATE vers un jour encore occupé en base échoue
+  // même si le brouillon local est cohérent.
+  for (let index = 0; index < existingKept.length; index += 1) {
+    const session = existingKept[index];
+    const parkWeekday = 101 + index;
+    const { error } = await supabase
+      .from("sessions")
+      .update({ weekday: parkWeekday, sort_order: parkWeekday })
+      .eq("id", session.id);
+    if (error) {
+      if (error.code === "23505") {
+        return {
+          error:
+            "Conflit de jour dans la semaine. Réessaie, ou recharge la page si le problème persiste.",
+        };
+      }
+      return { error: error.message };
+    }
+  }
 
   for (const session of payload.sessions) {
     if (isLocalId(session.id)) {
@@ -615,7 +640,15 @@ export async function syncWeekDraft(weekId: string, payload: WeekSyncPayload) {
         })
         .select("id")
         .single();
-      if (error || !data) return { error: error?.message ?? "Impossible de créer le jour." };
+      if (error || !data) {
+        if (error?.code === "23505") {
+          return {
+            error:
+              "Ce jour existe déjà dans la semaine. Recharge la page puis réessaie.",
+          };
+        }
+        return { error: error?.message ?? "Impossible de créer le jour." };
+      }
       sessionIdMap.set(session.id, data.id);
     } else {
       const { error } = await supabase
@@ -629,7 +662,15 @@ export async function syncWeekDraft(weekId: string, payload: WeekSyncPayload) {
           sort_order: session.weekday,
         })
         .eq("id", session.id);
-      if (error) return { error: error.message };
+      if (error) {
+        if (error.code === "23505") {
+          return {
+            error:
+              "Conflit de jour dans la semaine. Recharge la page puis réessaie.",
+          };
+        }
+        return { error: error.message };
+      }
       sessionIdMap.set(session.id, session.id);
     }
   }
@@ -650,13 +691,19 @@ export async function syncWeekDraft(weekId: string, payload: WeekSyncPayload) {
     ),
   );
 
+  const mappedSessions = () => Object.fromEntries(sessionIdMap);
+  const failAfterSessions = (message: string) => ({
+    error: message,
+    sessionIdMap: mappedSessions(),
+  });
+
   for (const exercise of existingExercises ?? []) {
     if (!keptExerciseIds.has(exercise.id)) {
       const { error } = await supabase
         .from("session_exercises")
         .delete()
         .eq("id", exercise.id);
-      if (error) return { error: error.message };
+      if (error) return failAfterSessions(error.message);
     }
   }
 
@@ -695,7 +742,9 @@ export async function syncWeekDraft(weekId: string, payload: WeekSyncPayload) {
           .select("id")
           .single();
         if (error || !data) {
-          return { error: error?.message ?? "Impossible de créer le bloc." };
+          return failAfterSessions(
+            error?.message ?? "Impossible de créer le bloc.",
+          );
         }
         blockIdMap.set(block.id, data.id);
         keptBlockIds.add(data.id);
@@ -704,7 +753,7 @@ export async function syncWeekDraft(weekId: string, payload: WeekSyncPayload) {
           .from("session_blocks")
           .update(fields)
           .eq("id", block.id);
-        if (error) return { error: error.message };
+        if (error) return failAfterSessions(error.message);
         blockIdMap.set(block.id, block.id);
         keptBlockIds.add(block.id);
       }
@@ -721,7 +770,7 @@ export async function syncWeekDraft(weekId: string, payload: WeekSyncPayload) {
           .from("session_blocks")
           .delete()
           .eq("id", existing.id);
-        if (error) return { error: error.message };
+        if (error) return failAfterSessions(error.message);
       }
     }
   }
@@ -779,13 +828,13 @@ export async function syncWeekDraft(weekId: string, payload: WeekSyncPayload) {
 
       if (isLocalId(exercise.id)) {
         const { error } = await supabase.from("session_exercises").insert(fields);
-        if (error) return { error: error.message };
+        if (error) return failAfterSessions(error.message);
       } else {
         const { error } = await supabase
           .from("session_exercises")
           .update(fields)
           .eq("id", exercise.id);
-        if (error) return { error: error.message };
+        if (error) return failAfterSessions(error.message);
       }
     }
   }
@@ -808,7 +857,7 @@ export async function syncWeekDraft(weekId: string, payload: WeekSyncPayload) {
         .from("session_exercises")
         .update({ sort_order: tempOffset + 10_000 + index })
         .eq("id", orderedIds[index]);
-      if (error) return { error: error.message };
+      if (error) return failAfterSessions(error.message);
     }
 
     for (let index = 0; index < orderedIds.length; index += 1) {
@@ -816,7 +865,7 @@ export async function syncWeekDraft(weekId: string, payload: WeekSyncPayload) {
         .from("session_exercises")
         .update({ sort_order: index })
         .eq("id", orderedIds[index]);
-      if (error) return { error: error.message };
+      if (error) return failAfterSessions(error.message);
     }
   }
 
@@ -824,11 +873,14 @@ export async function syncWeekDraft(weekId: string, payload: WeekSyncPayload) {
     .from("program_weeks")
     .update({ status: "draft", published_at: null })
     .eq("id", weekId);
-  if (weekError) return { error: weekError.message };
+  if (weekError) return failAfterSessions(weekError.message);
 
   void profile;
   revalidateEditor();
-  return { error: null };
+  return {
+    error: null,
+    sessionIdMap: mappedSessions(),
+  };
 }
 
 export async function saveWeekDraft(weekId: string, payload: WeekDraftPayload) {
@@ -1188,13 +1240,10 @@ export async function maybeAutoPublishNextDraftWeek(
   );
   if (result.error) return { published: false, error: result.error };
 
-  const nextCurrent = Math.min(nextWeekNumber, athlete.total_weeks);
-  if (nextCurrent !== athlete.current_week) {
-    await admin
-      .from("athletes")
-      .update({ current_week: nextCurrent })
-      .eq("id", athleteId);
-  }
+  // Ne pas avancer current_week ici : le sportif reste sur la semaine en cours.
+  // L’avance calendaire reste gérée par syncAthleteCurrentWeek.
+  void athlete;
+  void nextWeekNumber;
 
   revalidateEditor();
   revalidatePath("/app");

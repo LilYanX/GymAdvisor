@@ -3,23 +3,13 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  DIFFICULTY_LEVEL_LABELS,
-  MUSCLE_GROUP_LABELS,
-  type DifficultyLevel,
-} from "@/lib/labels";
+import { type DifficultyLevel } from "@/lib/labels";
 import type { Exercise, MuscleGroup } from "@/lib/supabase/models";
 import { ExerciseMedia } from "@/components/media/ExerciseMedia";
+import { ExerciseDescription } from "@/components/exercise/ExerciseDescription";
+import { useI18n } from "@/lib/i18n/context";
 
 const PAGE_SIZE = 24;
-
-const FILTERS: Array<{ id: "all" | MuscleGroup; label: string }> = [
-  { id: "all", label: "Tous" },
-  ...(Object.keys(MUSCLE_GROUP_LABELS) as MuscleGroup[]).map((id) => ({
-    id,
-    label: MUSCLE_GROUP_LABELS[id],
-  })),
-];
 
 function buildLibraryHref(params: {
   page?: number;
@@ -50,9 +40,21 @@ export function LibraryView({
   pageSize?: number;
 }) {
   const router = useRouter();
+  const { t, locale } = useI18n();
   const [query, setQuery] = useState(initialQuery);
   const [selectedId, setSelectedId] = useState<string | null>(
     exercises[0]?.id ?? null,
+  );
+
+  const filters = useMemo(
+    () => [
+      { id: "all" as const, label: t.common.all },
+      ...(Object.keys(t.labels.muscleGroups) as MuscleGroup[]).map((id) => ({
+        id,
+        label: t.labels.muscleGroups[id],
+      })),
+    ],
+    [t],
   );
 
   useEffect(() => {
@@ -124,7 +126,7 @@ export function LibraryView({
         </form>
 
         <div className="mt-4 flex flex-wrap gap-2">
-          {FILTERS.map((item) => (
+          {filters.map((item) => (
             <button
               key={item.id}
               type="button"
@@ -169,9 +171,9 @@ export function LibraryView({
                 </div>
                 <p className="mt-2 text-sm font-medium">{exercise.name}</p>
                 <p className="mt-0.5 text-xs text-ga-muted">
-                  {MUSCLE_GROUP_LABELS[exercise.muscle_group]}
+                  {t.labels.muscleGroups[exercise.muscle_group]}
                   {exercise.difficulty_level
-                    ? ` · ${DIFFICULTY_LEVEL_LABELS[exercise.difficulty_level as DifficultyLevel]}`
+                    ? ` · ${t.labels.difficultyLevels[exercise.difficulty_level as DifficultyLevel]}`
                     : ""}
                   {exercise.exercise_kind === "cardio" ||
                   exercise.muscle_group === "cardio"
@@ -221,26 +223,20 @@ export function LibraryView({
             </div>
             <h2 className="mt-4 text-xl font-semibold">{selected.name}</h2>
             <p className="mt-1 text-sm text-ga-muted">
-              {MUSCLE_GROUP_LABELS[selected.muscle_group]}
+              {t.labels.muscleGroups[selected.muscle_group]}
               {selected.difficulty_level
-                ? ` · ${DIFFICULTY_LEVEL_LABELS[selected.difficulty_level as DifficultyLevel]}`
+                ? ` · ${t.labels.difficultyLevels[selected.difficulty_level as DifficultyLevel]}`
                 : ""}
               {selected.variant_group_id
                 ? ` · variante ${selected.variant_group_id.slice(0, 8)}…`
                 : ""}
             </p>
-            {selected.cues.length > 0 ? (
-              <ol className="mt-4 list-decimal space-y-1.5 pl-4 text-sm text-ga-muted">
-                {selected.cues.map((cue) => (
-                  <li key={cue}>{cue}</li>
-                ))}
-              </ol>
-            ) : null}
-            {selected.vigilance_points ? (
-              <p className="mt-4 whitespace-pre-line text-sm text-ga-muted">
-                {selected.vigilance_points}
-              </p>
-            ) : null}
+            <ExerciseDescription
+              cues={selected.cues}
+              vigilancePoints={selected.vigilance_points}
+              locale={locale}
+              className="mt-4"
+            />
             <div className="mt-6 flex flex-col gap-2">
               <Link
                 href={`/bibliotheque/${selected.id}`}

@@ -41,6 +41,20 @@ export function newLocalId(): string {
   return `${LOCAL_PREFIX}${crypto.randomUUID()}`;
 }
 
+/** Remplace les ids locaux de séances par les ids réels renvoyés après sync. */
+export function remapSessionIds(
+  week: EditorWeek,
+  sessionIdMap: Record<string, string>,
+): EditorWeek {
+  return {
+    ...week,
+    sessions: week.sessions.map((session) => {
+      const nextId = sessionIdMap[session.id] ?? session.id;
+      return nextId === session.id ? session : { ...session, id: nextId };
+    }),
+  };
+}
+
 export function sanitizeRestSeconds(value: number | null | undefined): number | null {
   if (value == null) return null;
   if (!Number.isFinite(value) || value < 0) return null;

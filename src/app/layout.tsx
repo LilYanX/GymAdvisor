@@ -8,6 +8,8 @@ import { CookieBanner } from "@/components/legal/CookieBanner";
 import { ConsentAnalytics } from "@/components/legal/ConsentAnalytics";
 import { getSiteUrl, SITE_DESCRIPTION, SITE_NAME } from "@/lib/site";
 import { themeInitScript } from "@/lib/theme";
+import { LocaleProvider } from "@/lib/i18n/context";
+import { localeInitScript } from "@/lib/i18n/locale";
 import "./globals.css";
 
 const inter = Inter({
@@ -73,12 +75,19 @@ export default function RootLayout({
           strategy="beforeInteractive"
           dangerouslySetInnerHTML={{ __html: themeInitScript }}
         />
-        <LoadingProvider>
-          <SiteLoader />
-          {children}
-          <CookieBanner />
-          <ConsentAnalytics />
-        </LoadingProvider>
+        <Script
+          id="ga-locale-init"
+          strategy="beforeInteractive"
+          dangerouslySetInnerHTML={{ __html: localeInitScript }}
+        />
+        <LocaleProvider>
+          <LoadingProvider>
+            <SiteLoader />
+            {children}
+            <CookieBanner />
+            <ConsentAnalytics />
+          </LoadingProvider>
+        </LocaleProvider>
       </body>
     </html>
   );

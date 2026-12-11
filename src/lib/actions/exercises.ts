@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireCoach } from "@/lib/auth";
+import { normalizeCueLines } from "@/lib/exercise-description";
 import { createClient } from "@/lib/supabase/server";
 import { validateOneRmFormula } from "@/lib/one-rm-formula";
 import type { ExerciseKind, MuscleGroup } from "@/lib/supabase/models";
@@ -51,10 +52,7 @@ export async function createExercise(
   const name = String(formData.get("name") ?? "").trim();
   const muscleGroup = String(formData.get("muscle_group") ?? "") as MuscleGroup;
   const videoUrl = String(formData.get("video_url") ?? "").trim() || null;
-  const cues = String(formData.get("cues") ?? "")
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean);
+  const cues = normalizeCueLines(String(formData.get("cues") ?? ""));
   const vigilancePoints = String(formData.get("vigilance_points") ?? "").trim();
   const oneRmFormulaRaw = String(formData.get("one_rm_formula") ?? "").trim();
   const oneRmFormula = oneRmFormulaRaw || null;
@@ -142,10 +140,7 @@ export async function updateExercise(
   const name = String(formData.get("name") ?? "").trim();
   const muscleGroup = String(formData.get("muscle_group") ?? "") as MuscleGroup;
   const videoUrl = String(formData.get("video_url") ?? "").trim() || null;
-  const cues = String(formData.get("cues") ?? "")
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean);
+  const cues = normalizeCueLines(String(formData.get("cues") ?? ""));
   const vigilancePoints = String(formData.get("vigilance_points") ?? "").trim();
   const oneRmFormulaRaw = String(formData.get("one_rm_formula") ?? "").trim();
   const oneRmFormula = oneRmFormulaRaw || null;
