@@ -1,13 +1,7 @@
-import type { AthleteStatus } from "@/lib/dashboard-types";
+"use client";
 
-const LABELS: Record<AthleteStatus, string> = {
-  late: "En retard",
-  prepare: "À préparer",
-  payment: "Paiement en attente",
-  two_left: "2 séances restantes",
-  feeling: "Ressenti bas",
-  up_to_date: "À jour",
-};
+import type { AthleteStatus } from "@/lib/dashboard-types";
+import { useI18n } from "@/lib/i18n/context";
 
 const TONES: Record<AthleteStatus, string> = {
   late: "bg-ga-amber/15 text-ga-amber",
@@ -19,11 +13,21 @@ const TONES: Record<AthleteStatus, string> = {
 };
 
 export function StatusPill({ status }: { status: AthleteStatus }) {
+  const { t } = useI18n();
+  const labels: Record<AthleteStatus, string> = {
+    late: t.status.late,
+    prepare: t.status.prepare,
+    payment: t.status.paymentPending,
+    two_left: t.status.twoLeft,
+    feeling: t.status.lowFeeling,
+    up_to_date: t.status.upToDate,
+  };
+
   return (
     <span
       className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${TONES[status]}`}
     >
-      {LABELS[status]}
+      {labels[status]}
     </span>
   );
 }

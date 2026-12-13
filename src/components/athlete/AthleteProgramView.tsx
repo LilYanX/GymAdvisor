@@ -14,10 +14,8 @@ import {
   type WorkoutGroup,
 } from "@/lib/workout-groups";
 import {
-  BLOCK_TYPE_LABELS,
   formatIntensity,
   formatPrescriptionQuantity,
-  weekdayLabel,
   type BlockType,
   type IntensityKind,
 } from "@/lib/labels";
@@ -26,6 +24,13 @@ import { FixedBottomBar } from "@/components/layout/FixedBottomBar";
 import { ExercisePreviewSheet } from "@/components/athlete/ExercisePreviewSheet";
 import { SkipSessionButton } from "@/components/athlete/SkipSessionButton";
 import { IconPlay } from "@/components/icons";
+import { useI18n } from "@/lib/i18n/context";
+import {
+  weekdayName,
+  weekdayShortName,
+  type Dictionary,
+} from "@/lib/i18n/dictionaries";
+import { intlLocale } from "@/lib/i18n/server-safe";
 
 function isTrackable(day: AthleteDay): boolean {
   return (
@@ -38,31 +43,40 @@ function blocLetter(index: number): string {
   return String.fromCharCode(65 + index);
 }
 
-function tabLabel(day: AthleteDay, index: number): string {
+function tabLabel(
+  day: AthleteDay,
+  index: number,
+  t: Dictionary,
+  dateLocale: string,
+): string {
   const letter = blocLetter(index);
+  const weekday = weekdayShortName(t, day.session.weekday).toLowerCase();
   if (day.session.scheduled_date) {
-    const weekday = weekdayLabel(day.session.weekday)
-      .slice(0, 3)
-      .toLowerCase();
-    return `${letter} - ${weekday}. ${formatDayMonth(day.session.scheduled_date)}`;
+    return `${letter} - ${weekday}. ${formatDayMonth(day.session.scheduled_date, dateLocale)}`;
   }
-  return `${letter} - ${weekdayLabel(day.session.weekday).slice(0, 3).toLowerCase()}.`;
+  return `${letter} - ${weekday}.`;
 }
 
-function dateHeading(day: AthleteDay): string {
+function dateHeading(
+  day: AthleteDay,
+  t: Dictionary,
+  dateLocale: string,
+): string {
   if (day.session.scheduled_date) {
-    return `${weekdayLabel(day.session.weekday)} ${formatDayMonth(day.session.scheduled_date)}`;
+    return `${weekdayName(t, day.session.weekday)} ${formatDayMonth(day.session.scheduled_date, dateLocale)}`;
   }
-  return weekdayLabel(day.session.weekday);
+  return weekdayName(t, day.session.weekday);
 }
 
-function ctaLabel(day: AthleteDay): string {
-  if (day.kind === "completed") return "Revoir la séance";
-  if (day.session.log?.started_at) return "Continuer la séance";
-  return "Commencer la séance";
+function ctaLabel(day: AthleteDay, t: Dictionary): string {
+  if (day.kind === "completed") return t.athleteUi.reviewSession;
+  if (day.session.log?.started_at) return t.athleteUi.continueSession;
+  return t.athleteUi.startSession;
 }
 
 export function AthleteProgramView({ data }: { data: AthleteProgram }) {
+  const { t, locale } = useI18n();
+  const dateLocale = intlLocale(locale);
   const searchParams = useSearchParams();
   const trackable = useMemo(() => data.days.filter(isTrackable), [data.days]);
   const requestedId = searchParams.get("session");
@@ -96,13 +110,16 @@ export function AthleteProgramView({ data }: { data: AthleteProgram }) {
   if (trackable.length === 0) {
     return (
       <div className="px-5 pb-8 pt-8">
-        <h1 className="text-3xl font-semibold tracking-tight">Programme</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">
+          {t.athleteUi.program}
+        </h1>
         <p className="mt-1.5 text-sm text-ga-muted">
-          Semaine {data.week?.week_number ?? data.athlete.current_week} /{" "}
+          {t.athleteUi.week}{" "}
+          {data.week?.week_number ?? data.athlete.current_week} /{" "}
           {data.athlete.total_weeks}
         </p>
         <p className="mt-8 text-sm text-ga-muted">
-          Aucune séance programmée cette semaine.
+          {t.athleteUi.noSessionScheduled}
         </p>
       </div>
     );
@@ -111,11 +128,16 @@ export function AthleteProgramView({ data }: { data: AthleteProgram }) {
   return (
     <>
       <div className="px-5 pb-52 pt-8">
-        <h1 className="text-3xl font-semibold tracking-tight">Programme</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">
+          {t.athleteUi.program}
+        </h1>
         <p className="mt-1.5 text-sm text-ga-muted">
-          Semaine {data.week?.week_number ?? data.athlete.current_week} /{" "}
-          {data.athlete.total_weeks} · {trackable.length} séance
-          {trackable.length > 1 ? "s" : ""}
+          {t.athleteUi.week}{" "}
+          {data.week?.week_number ?? data.athlete.current_week} /{" "}
+          {data.athlete.total_weeks} · {trackable.length}{" "}
+          {t.common.session.toLowerCase()}
+          {trackable.length > 1 && locale === "fr" ? "s" : ""}
+          {trackable.length > 1 && locale === "en" ? "s" : ""}
         </p>
 
         <div className="ga-scrollbar-hidden mt-6 flex gap-3 overflow-x-auto pb-1">
@@ -132,7 +154,7 @@ export function AthleteProgramView({ data }: { data: AthleteProgram }) {
                     : "bg-ga-elevated text-ga-muted hover:text-ga-fg"
                 }`}
               >
-                {tabLabel(day, index)}
+                {tabLabel(day, index, t, dateLocale)}
               </button>
             );
           })}
@@ -145,7 +167,7 @@ export function AthleteProgramView({ data }: { data: AthleteProgram }) {
                 {selected.session.title}
               </h2>
               <p className="shrink-0 pt-1.5 text-base text-ga-muted">
-                {dateHeading(selected)}
+                {dateHeading(selected, t, dateLocale)}
               </p>
             </div>
 
@@ -174,7 +196,7 @@ export function AthleteProgramView({ data }: { data: AthleteProgram }) {
               href={`/app/seance/${selected.session.id}`}
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-ga-lime py-4 text-lg font-semibold text-black hover:bg-lime-300"
             >
-              ▶ {ctaLabel(selected)}
+              ▶ {ctaLabel(selected, t)}
             </Link>
             {selected.kind !== "completed" ? (
               <SkipSessionButton sessionId={selected.session.id} />
@@ -186,7 +208,7 @@ export function AthleteProgramView({ data }: { data: AthleteProgram }) {
       <ExercisePreviewSheet
         open={preview != null}
         onClose={() => setPreview(null)}
-        name={preview?.exercise?.name ?? "Exercice"}
+        name={preview?.exercise?.name ?? t.common.exercise}
         videoUrl={preview?.exercise?.video_url}
         prescription=""
         details={null}
@@ -205,22 +227,23 @@ function BlocSummary({
   groupIndex: number;
   onSelect: (item: AthleteExercise) => void;
 }) {
+  const { t } = useI18n();
   const letter = blocLetter(groupIndex);
   const items = workoutGroupItems(group);
   const blockType =
     group.kind === "block" ? group.block.block_type : "classic";
   const blockLabel =
     blockType !== "classic"
-      ? BLOCK_TYPE_LABELS[blockType as BlockType]
+      ? t.labels.blockTypes[blockType as BlockType]
       : group.kind === "superset" ||
           (group.kind === "block" && group.items.length > 1)
-        ? "Superset"
+        ? t.athleteUi.superset
         : null;
 
   return (
     <div>
       <p className="mb-2 text-sm font-semibold uppercase tracking-wide text-ga-muted">
-        Bloc {groupIndex + 1}
+        {t.athleteUi.block} {groupIndex + 1}
         {blockLabel ? ` — ${blockLabel}` : ""}
       </p>
       <ul className="space-y-2">
@@ -248,7 +271,7 @@ function BlocSummary({
                   {itemIndex + 1}){" "}
                 </span>
                 <span className="font-medium">
-                  {item.exercise?.name ?? "Exercice"}
+                  {item.exercise?.name ?? t.common.exercise}
                 </span>
                 <span className="mt-0.5 block text-base text-ga-muted">
                   {detail}
@@ -262,7 +285,7 @@ function BlocSummary({
                     ? "bg-ga-lime/15 text-ga-lime"
                     : "bg-ga-elevated text-ga-muted"
                 }`}
-                title="Voir la vidéo"
+                title={t.athleteUi.seeVideo}
               >
                 <IconPlay className="h-5 w-5" />
               </button>

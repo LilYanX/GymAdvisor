@@ -68,20 +68,26 @@ export function isoWeekday(isoDate: string = todayISO()): number {
   return dayOfWeek === 0 ? 7 : dayOfWeek;
 }
 
-export function formatHeaderDate(isoDate: string = todayISO()): string {
+export function formatHeaderDate(
+  isoDate: string = todayISO(),
+  locale: string = "fr-FR",
+): string {
   const date = parseISODate(isoDate);
-  const weekday = new Intl.DateTimeFormat("fr-FR", { weekday: "long" }).format(
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: "long" }).format(
     date,
   );
-  const dayMonth = new Intl.DateTimeFormat("fr-FR", {
+  const dayMonth = new Intl.DateTimeFormat(locale, {
     day: "2-digit",
     month: "2-digit",
   }).format(date);
   return `${capitalize(weekday)} ${dayMonth}`;
 }
 
-export function formatDayMonth(isoDate: string): string {
-  return new Intl.DateTimeFormat("fr-FR", {
+export function formatDayMonth(
+  isoDate: string,
+  locale: string = "fr-FR",
+): string {
+  return new Intl.DateTimeFormat(locale, {
     day: "2-digit",
     month: "2-digit",
   }).format(parseISODate(isoDate));

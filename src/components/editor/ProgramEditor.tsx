@@ -535,11 +535,11 @@ export function ProgramEditor({
             <button
               type="button"
               disabled={sourceWeekOptions.length === 0 || copying}
-              aria-label="Copier une semaine existante"
+              aria-label={t.editor.copyExistingWeek}
               title={
                 sourceWeekOptions.length === 0
                   ? "Aucune autre semaine à copier"
-                  : "Copier une semaine existante"
+                  : t.editor.copyExistingWeek
               }
               onClick={() => {
                 setError(null);
@@ -705,11 +705,10 @@ export function ProgramEditor({
               {filteredExercises.length === 0 ? (
                 <p className="px-1 text-sm text-ga-muted">
                   {query.trim()
-                    ? "Aucun exercice trouvé."
-                    : "Aucun exercice dans la bibliothèque."}{" "}
-                  Ajoutes-en dans{" "}
+                    ? t.editor.noExerciseFound
+                    : t.editor.emptyLibrary}{" "}
                   <Link href="/bibliotheque" className="text-ga-lime hover:underline">
-                    Bibliothèque
+                    {t.editor.library}
                   </Link>
                   .
                 </p>
@@ -721,7 +720,7 @@ export function ProgramEditor({
                       type="button"
                       draggable={!publishing}
                       disabled={publishing}
-                      title="Glisser-déposer sur un jour ou cliquer pour ajouter au jour sélectionné"
+                      title={t.editor.dragHint}
                       onDragStart={(event) => {
                         event.dataTransfer.setData(LIBRARY_DRAG, exercise.id);
                         event.dataTransfer.effectAllowed = "copyMove";
@@ -1173,7 +1172,7 @@ export function ProgramEditor({
                     <div className="flex flex-col gap-2">
                       <label className="rounded-lg border border-dashed border-ga-blue/40 px-3 py-2 text-sm text-ga-blue">
                         <span className="block text-[11px] uppercase tracking-wide text-ga-muted">
-                          Ajouter un bloc
+                          {t.editor.addBlock}
                         </span>
                         <select
                           disabled={publishing}

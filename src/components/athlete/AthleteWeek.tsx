@@ -1,12 +1,18 @@
+"use client";
+
 import Link from "next/link";
 import type { AthleteProgram } from "@/lib/athlete-types";
-import { weekdayLabel } from "@/lib/labels";
+import { useI18n } from "@/lib/i18n/context";
+import { weekdayShortName } from "@/lib/i18n/dictionaries";
 
 export function AthleteWeek({ data }: { data: AthleteProgram }) {
+  const { t } = useI18n();
+
   return (
     <div className="px-5 pb-6 pt-8">
       <h1 className="text-3xl font-semibold">
-        Semaine {data.week?.week_number ?? data.athlete.current_week}
+        {t.athleteUi.week}{" "}
+        {data.week?.week_number ?? data.athlete.current_week}
       </h1>
 
       {data.days.length === 0 ? null : (
@@ -20,14 +26,27 @@ export function AthleteWeek({ data }: { data: AthleteProgram }) {
                 : undefined;
             const badge =
               day.kind === "completed"
-                ? { label: "Fait", className: "bg-ga-lime/15 text-ga-lime" }
+                ? { label: t.status.done, className: "bg-ga-lime/15 text-ga-lime" }
                 : day.kind === "rest"
-                  ? { label: "Repos", className: "border border-dashed border-ga-muted text-ga-muted" }
+                  ? {
+                      label: t.status.rest,
+                      className:
+                        "border border-dashed border-ga-muted text-ga-muted",
+                    }
                   : day.kind === "today"
-                    ? { label: "Aujourd’hui", className: "bg-ga-lime/15 text-ga-lime" }
+                    ? {
+                        label: t.status.today,
+                        className: "bg-ga-lime/15 text-ga-lime",
+                      }
                     : session.session_type === "optional"
-                      ? { label: "Optionnel", className: "bg-ga-blue/15 text-ga-blue" }
-                      : { label: "À venir", className: "bg-ga-elevated text-ga-muted" };
+                      ? {
+                          label: t.common.optional,
+                          className: "bg-ga-blue/15 text-ga-blue",
+                        }
+                      : {
+                          label: t.status.upcoming,
+                          className: "bg-ga-elevated text-ga-muted",
+                        };
 
             const details =
               session.session_type === "rest"
@@ -40,9 +59,11 @@ export function AthleteWeek({ data }: { data: AthleteProgram }) {
               <article className="rounded-2xl border border-ga-border bg-ga-card p-4">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium uppercase tracking-wide text-ga-muted">
-                    {weekdayLabel(session.weekday).slice(0, 3)}
+                    {weekdayShortName(t, session.weekday)}
                   </span>
-                  <span className={`rounded-full px-2.5 py-1 text-xs ${badge.className}`}>
+                  <span
+                    className={`rounded-full px-2.5 py-1 text-xs ${badge.className}`}
+                  >
                     {badge.label}
                   </span>
                 </div>

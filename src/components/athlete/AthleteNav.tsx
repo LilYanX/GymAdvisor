@@ -12,7 +12,7 @@ export function AthleteNav() {
   const ITEMS = [
     { href: "/app", label: t.nav.home, icon: IconHome },
     { href: "/app/programme", label: t.nav.program, icon: IconCalendar },
-    { href: "/app/moi", label: t.athlete.profile, icon: IconUser },
+    { href: "/app/moi", label: t.athleteUi.profile, icon: IconUser },
   ];
 
   return (

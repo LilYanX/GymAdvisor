@@ -242,13 +242,13 @@ export function LibraryView({
                 href={`/bibliotheque/${selected.id}`}
                 className="rounded-lg border border-ga-border px-4 py-2 text-center text-sm hover:border-ga-lime"
               >
-                Modifier
+                {t.common.edit}
               </Link>
               <Link
                 href="/editeur"
                 className="rounded-lg bg-ga-lime px-4 py-2 text-center text-sm font-semibold text-black hover:bg-lime-300"
               >
-                Utiliser dans un programme
+                {t.library.useInProgram}
               </Link>
             </div>
           </div>

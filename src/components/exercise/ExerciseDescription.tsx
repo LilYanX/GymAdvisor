@@ -1,7 +1,4 @@
-import {
-  normalizeCueList,
-  parseVigilanceCategories,
-} from "@/lib/exercise-description";
+import { buildDescriptionSections } from "@/lib/exercise-description";
 
 type Props = {
   cues?: string[] | null;
@@ -20,41 +17,39 @@ export function ExerciseDescription({
   className = "",
   cuesClassName = "text-sm text-ga-muted",
 }: Props) {
-  const cleanCues = normalizeCueList(cues ?? []);
-  const shownCues =
-    maxCues != null ? cleanCues.slice(0, maxCues) : cleanCues;
-  const categories = parseVigilanceCategories(vigilancePoints, locale);
+  let limitedCues = cues ?? null;
+  if (maxCues != null && limitedCues) {
+    limitedCues = limitedCues.slice(0, maxCues);
+  }
 
-  if (shownCues.length === 0 && categories.length === 0) return null;
+  const sections = buildDescriptionSections(
+    limitedCues,
+    vigilancePoints,
+    locale,
+  );
+
+  if (sections.length === 0) return null;
 
   return (
-    <div className={`space-y-4 ${className}`}>
-      {categories.length > 0 ? (
-        <dl className="space-y-2 text-sm text-ga-muted">
-          {categories.map((category) => (
-            <div key={`${category.key}-${category.label}`}>
-              <dt className="text-xs font-semibold uppercase tracking-wide text-ga-fg/80">
-                {category.label}
-              </dt>
-              <dd className="mt-0.5 whitespace-pre-line">{category.value}</dd>
+    <div className={`space-y-3 ${className}`}>
+      {sections.map((section, index) => (
+        <div key={`${section.title ?? "body"}-${index}`}>
+          {section.title ? (
+            <p className="text-xs font-semibold uppercase tracking-wide text-ga-fg/80">
+              {section.title}
+            </p>
+          ) : null}
+          {section.body.length > 0 ? (
+            <div
+              className={`${section.title ? "mt-0.5" : ""} space-y-1.5 ${cuesClassName}`}
+            >
+              {section.body.map((line, lineIndex) => (
+                <p key={`${index}-${lineIndex}`}>{line}</p>
+              ))}
             </div>
-          ))}
-        </dl>
-      ) : null}
-
-      {shownCues.length > 0 ? (
-        <ul className={`list-none space-y-1.5 ${cuesClassName}`}>
-          {shownCues.map((cue) => (
-            <li key={cue} className="flex gap-2">
-              <span
-                className="mt-2 h-1 w-1 shrink-0 rounded-full bg-ga-muted"
-                aria-hidden
-              />
-              <span>{cue}</span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+          ) : null}
+        </div>
+      ))}
     </div>
   );
 }

@@ -24,7 +24,6 @@ import {
   type WorkoutGroup,
 } from "@/lib/workout-groups";
 import {
-  BLOCK_TYPE_LABELS,
   DIFFICULTY_LEVEL_LABELS,
   formatIntensity,
   formatPrescriptionQuantity,
@@ -113,7 +112,7 @@ function ExercisePanel({
   compact?: boolean;
   disabled: boolean;
 }) {
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
   const [cuesOpen, setCuesOpen] = useState(false);
   const display = resolveDisplayExercise(item, draft);
   const videoUrl = display?.video_url;
@@ -202,7 +201,7 @@ function ExercisePanel({
             onClick={() => setCuesOpen((open) => !open)}
             className="mt-1 shrink-0 rounded-lg border border-ga-border bg-ga-elevated px-3 py-1.5 text-sm font-medium text-ga-fg hover:border-ga-lime/50"
           >
-            {cuesOpen ? "Masquer" : "Consignes"}
+            {cuesOpen ? t.editor.hide : t.editor.cues}
           </button>
         ) : null}
       </div>
@@ -455,6 +454,7 @@ export function SessionWorkout({
   startIndex: number;
 }) {
   const router = useRouter();
+  const { t } = useI18n();
   useDisablePullToRefresh();
   const groups = useMemo(
     () =>
@@ -640,10 +640,10 @@ export function SessionWorkout({
         <div className="px-[10px] pb-36 pt-8">
           <p className="text-base text-ga-muted">{session.title}</p>
           <h1 className="mt-2 text-4xl font-semibold tracking-tight">
-            Fin de séance
+            {t.athleteUi.endOfSession}
           </h1>
           <label className="mt-8 block text-base">
-            <span className="font-medium">Heure de fin</span>
+            <span className="font-medium">{t.athleteUi.endOfSession}</span>
             <input
               type="datetime-local"
               value={endedAt}
@@ -652,7 +652,7 @@ export function SessionWorkout({
             />
           </label>
           <div className="mt-8">
-            <p className="text-lg font-medium">RPE final</p>
+            <p className="text-lg font-medium">{t.athleteUi.finalRpe}</p>
             <p className="mt-1.5 text-sm text-ga-muted">
               Difficulté globale de la séance (1 = très facile, 10 = max)
             </p>
@@ -686,7 +686,7 @@ export function SessionWorkout({
               }}
               className="shrink-0 rounded-xl border border-ga-border bg-ga-elevated px-5 py-4 text-base font-medium text-ga-fg disabled:opacity-60"
             >
-              Retour
+              {t.common.back}
             </button>
             <button
               type="button"
@@ -694,7 +694,7 @@ export function SessionWorkout({
               onClick={finishSession}
               className="min-w-0 flex-1 rounded-xl bg-ga-lime py-4 text-base font-semibold text-black hover:bg-lime-300 disabled:opacity-60"
             >
-              {advancing ? "Enregistrement…" : "Valider et terminer"}
+              {advancing ? t.common.saving : t.athleteUi.validateFinish}
             </button>
           </div>
         </FixedBottomBar>
@@ -704,19 +704,19 @@ export function SessionWorkout({
 
   const blockTypeLabel =
     group.kind === "block" && group.block.block_type !== "classic"
-      ? BLOCK_TYPE_LABELS[group.block.block_type as BlockType]
+      ? t.labels.blockTypes[group.block.block_type as BlockType]
       : group.kind === "superset" ||
           (group.kind === "block" && group.items.length > 1)
-        ? "Superset"
+        ? t.athleteUi.superset
         : null;
   const stepLabel = blockTypeLabel
-    ? `Bloc ${index + 1} / ${total} · ${blockTypeLabel}`
-    : `Bloc ${index + 1} / ${total}`;
+    ? `${t.athleteUi.block} ${index + 1} / ${total} · ${blockTypeLabel}`
+    : `${t.athleteUi.block} ${index + 1} / ${total}`;
 
   const nextCta =
     index + 1 >= total
-      ? "Terminer la séance"
-      : `Bloc terminé → Bloc ${index + 2}`;
+      ? t.athleteUi.validateFinish
+      : `${t.athleteUi.block} ${index + 2}`;
 
   const progressRatio = total > 0 ? completedBlocs / total : 0;
 

@@ -8,6 +8,7 @@ import { AddActivityForm } from "@/components/athlete/AddActivityForm";
 import { formatDayMonth } from "@/lib/dates";
 import { IconTrash } from "@/components/icons";
 import { useLoadingActive } from "@/components/layout/LoadingProvider";
+import { useI18n } from "@/lib/i18n/context";
 
 export function AthleteActivitiesSection({
   activities,
@@ -19,6 +20,7 @@ export function AthleteActivitiesSection({
   size?: "md" | "lg";
 }) {
   const router = useRouter();
+  const { t } = useI18n();
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -36,7 +38,7 @@ export function AthleteActivitiesSection({
             large ? "text-base" : "text-sm"
           }`}
         >
-          Mes activités
+          {t.athleteUi.myActivities}
         </h2>
         <button
           type="button"
@@ -49,7 +51,7 @@ export function AthleteActivitiesSection({
             large ? "rounded-xl px-4 py-2 text-sm" : "px-3 py-1.5 text-xs"
           }`}
         >
-          {adding ? "Fermer" : "+ Ajouter"}
+          {adding ? t.common.close : `+ ${t.common.add}`}
         </button>
       </div>
 
@@ -130,13 +132,13 @@ export function AthleteActivitiesSection({
                         large ? "text-sm" : "text-xs"
                       }`}
                     >
-                      Modifier
+                      {t.common.edit}
                     </span>
                   </p>
                 </button>
                 <button
                   type="button"
-                  title="Supprimer"
+                  title={t.common.delete}
                   disabled={pending}
                   onClick={() => {
                     setError(null);

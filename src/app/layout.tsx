@@ -10,6 +10,7 @@ import { getSiteUrl, SITE_DESCRIPTION, SITE_NAME } from "@/lib/site";
 import { themeInitScript } from "@/lib/theme";
 import { LocaleProvider } from "@/lib/i18n/context";
 import { localeInitScript } from "@/lib/i18n/locale";
+import { getServerLocale } from "@/lib/i18n/server";
 import "./globals.css";
 
 const inter = Inter({
@@ -62,13 +63,15 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: ReactNode;
 }>) {
+  const locale = await getServerLocale();
+
   return (
-    <html lang="fr" suppressHydrationWarning>
+    <html lang={locale} suppressHydrationWarning>
       <body className={`${inter.className} min-h-screen bg-ga-bg text-ga-fg antialiased`}>
         <Script
           id="ga-theme-init"
@@ -80,7 +83,7 @@ export default function RootLayout({
           strategy="beforeInteractive"
           dangerouslySetInnerHTML={{ __html: localeInitScript }}
         />
-        <LocaleProvider>
+        <LocaleProvider initialLocale={locale}>
           <LoadingProvider>
             <SiteLoader />
             {children}

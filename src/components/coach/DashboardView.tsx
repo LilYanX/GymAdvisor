@@ -1,3 +1,5 @@
+"use client";
+
 import type { ReactNode } from "react";
 import Link from "next/link";
 import type { DashboardData, DashboardTodo } from "@/lib/dashboard";
@@ -18,6 +20,8 @@ import {
   IconUsers,
   IconWhatsApp,
 } from "@/components/icons";
+import { useI18n } from "@/lib/i18n/context";
+import { intlLocale } from "@/lib/i18n/server-safe";
 
 type TodoGroup = {
   athleteId: string;
@@ -28,6 +32,7 @@ type TodoGroup = {
 function groupTodosByAthlete(
   todos: DashboardTodo[],
   athletes: DashboardData["athletes"],
+  fallbackName: string,
 ): TodoGroup[] {
   const nameById = new Map(
     athletes.map((athlete) => [athlete.id, athlete.firstName]),
@@ -44,7 +49,7 @@ function groupTodosByAthlete(
     indexById.set(todo.athleteId, groups.length);
     groups.push({
       athleteId: todo.athleteId,
-      firstName: nameById.get(todo.athleteId) ?? "Sportif",
+      firstName: nameById.get(todo.athleteId) ?? fallbackName,
       todos: [todo],
     });
   }
@@ -59,18 +64,21 @@ export function DashboardView({
   data: DashboardData;
   coachFirstName: string;
 }) {
+  const { t, locale } = useI18n();
   const { athletes, todos, kpis } = data;
-  const todoGroups = groupTodosByAthlete(todos, athletes);
+  const todoGroups = groupTodosByAthlete(todos, athletes, t.common.athlete);
 
   return (
     <div className="flex flex-1 flex-col gap-6 p-8">
       <header className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">{formatHeaderDate()}</h1>
+        <h1 className="text-2xl font-semibold">
+          {formatHeaderDate(undefined, intlLocale(locale))}
+        </h1>
         <Link
           href="/editeur"
           className="rounded-lg bg-ga-lime px-4 py-2 text-sm font-semibold text-black hover:bg-lime-300"
         >
-          + Nouveau programme
+          {t.dashboard.newProgram}
         </Link>
       </header>
 
@@ -78,37 +86,37 @@ export function DashboardView({
         <Kpi
           icon={<IconUsers className="h-4 w-4" />}
           value={kpis.active}
-          label="Sportifs actifs"
+          label={t.dashboard.activeAthletes}
         />
         <Kpi
           icon={<IconCheck className="h-4 w-4 text-ga-lime" />}
           value={kpis.upToDate}
-          label="Suivis à jour"
+          label={t.dashboard.upToDate}
         />
         <Kpi
           icon={<IconClock className="h-4 w-4 text-ga-amber" />}
           value={kpis.late}
-          label="En retard de saisie"
+          label={t.dashboard.lateLogging}
         />
         <Kpi
           icon={<IconCalendar className="h-4 w-4 text-ga-blue" />}
           value={kpis.toPrepare}
-          label="Programme à préparer"
+          label={t.dashboard.programToPrepare}
         />
       </section>
 
       <section className="rounded-xl border border-ga-border bg-ga-card">
         <div className="flex items-center justify-between px-5 py-4">
-          <h2 className="text-base font-semibold">Mes sportifs</h2>
+          <h2 className="text-base font-semibold">{t.dashboard.myAthletes}</h2>
           <Link href="/sportifs" className="text-sm text-ga-muted hover:text-ga-fg">
-            Gérer
+            {t.common.manage}
           </Link>
         </div>
         {athletes.length === 0 ? (
           <div className="px-5 pb-6 text-sm text-ga-muted">
-            Aucun sportif pour l’instant.{" "}
+            {t.dashboard.noAthletes}{" "}
             <Link href="/sportifs" className="text-ga-lime hover:underline">
-              Ajouter un sportif
+              {t.dashboard.addAthlete}
             </Link>
           </div>
         ) : (
@@ -116,12 +124,12 @@ export function DashboardView({
             <table className="ga-table w-full text-left text-sm">
               <thead>
                 <tr>
-                  <th className="px-5 py-3 font-medium">Sportif</th>
-                  <th className="px-5 py-3 font-medium">Objectif</th>
-                  <th className="px-5 py-3 font-medium">Dernière séance</th>
-                  <th className="px-5 py-3 font-medium">Statut</th>
-                  <th className="px-5 py-3 font-medium">Semaine</th>
-                  <th className="px-5 py-3 font-medium">Actions</th>
+                  <th className="px-5 py-3 font-medium">{t.common.athlete}</th>
+                  <th className="px-5 py-3 font-medium">{t.common.goal}</th>
+                  <th className="px-5 py-3 font-medium">{t.dashboard.lastSession}</th>
+                  <th className="px-5 py-3 font-medium">{t.common.status}</th>
+                  <th className="px-5 py-3 font-medium">{t.dashboard.week}</th>
+                  <th className="px-5 py-3 font-medium">{t.common.actions}</th>
                 </tr>
               </thead>
               <tbody>
@@ -159,7 +167,7 @@ export function DashboardView({
                         <div className="flex items-center gap-1.5">
                           <a
                             href={`mailto:${athlete.email}?subject=${encodeURIComponent(SESSION_REMINDER_SUBJECT)}&body=${encodeURIComponent(reminderBody)}`}
-                            title="Relancer par e-mail"
+                            title={t.dashboard.remindEmail}
                             className="rounded-md p-1.5 text-ga-muted hover:bg-ga-elevated hover:text-ga-fg"
                           >
                             <IconBell className="h-4 w-4" />
@@ -169,7 +177,7 @@ export function DashboardView({
                               href={waHref}
                               target="_blank"
                               rel="noopener noreferrer"
-                              title="Relancer par WhatsApp"
+                              title={t.dashboard.remindWhatsApp}
                               className="rounded-md p-1.5 text-ga-muted hover:bg-ga-elevated hover:text-ga-fg"
                             >
                               <IconWhatsApp className="h-4 w-4" />
@@ -177,14 +185,14 @@ export function DashboardView({
                           ) : null}
                           <Link
                             href={`/editeur?athlete=${athlete.id}`}
-                            title="Voir le programme"
+                            title={t.dashboard.viewProgram}
                             className="rounded-md p-1.5 text-ga-muted hover:bg-ga-elevated hover:text-ga-fg"
                           >
                             <IconFile className="h-4 w-4" />
                           </Link>
                           <Link
                             href={`/sportifs/${athlete.id}`}
-                            title="Fiche sportif"
+                            title={t.dashboard.athleteSheet}
                             className="rounded-md p-1.5 text-ga-muted hover:bg-ga-elevated hover:text-ga-fg"
                           >
                             <IconUser className="h-4 w-4" />
@@ -201,9 +209,9 @@ export function DashboardView({
       </section>
 
       <section>
-        <h2 className="mb-3 text-base font-semibold">À faire aujourd’hui</h2>
+        <h2 className="mb-3 text-base font-semibold">{t.dashboard.todoToday}</h2>
         {todoGroups.length === 0 ? (
-          <p className="text-sm text-ga-muted">Rien de bloquant pour aujourd’hui.</p>
+          <p className="text-sm text-ga-muted">{t.dashboard.nothingBlocking}</p>
         ) : (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
             {todoGroups.map((group) => (
@@ -217,7 +225,7 @@ export function DashboardView({
                     href={`/sportifs/${group.athleteId}`}
                     className="text-xs text-ga-muted hover:text-ga-lime"
                   >
-                    Fiche →
+                    {t.dashboard.sheet}
                   </Link>
                 </div>
                 <ul className="flex flex-col gap-3">
@@ -233,7 +241,7 @@ export function DashboardView({
                         href={todo.href}
                         className="mt-2 inline-block text-sm text-ga-muted hover:text-ga-lime"
                       >
-                        Ouvrir →
+                        {t.dashboard.open}
                       </Link>
                     </li>
                   ))}

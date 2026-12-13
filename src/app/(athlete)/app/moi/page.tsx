@@ -1,9 +1,10 @@
 import { requireAthlete } from "@/lib/auth";
-import { signOut } from "@/lib/actions/auth";
 import { getAthleteDashboardBundle } from "@/lib/dashboard-metrics";
 import { parseDashboardDate } from "@/lib/dates";
-import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { LanguageSettingsRow } from "@/components/i18n/LanguageSettingsRow";
+import { AppearanceSettingsRow } from "@/components/i18n/AppearanceSettingsRow";
+import { LogoutButton } from "@/components/i18n/LogoutButton";
+import { T } from "@/components/i18n/T";
 import { AthleteMetricsDashboard } from "@/components/dashboard/AthleteMetricsDashboard";
 import { AthleteProfileEditor } from "@/components/athlete/AthleteProfileEditor";
 import { getAthleteBodyLogs } from "@/lib/actions/athlete-profile";
@@ -51,9 +52,11 @@ export default async function MoiPage({ searchParams }: Props) {
           {initials(athlete.first_name, athlete.last_name)}
         </div>
         <div className="min-w-0">
-          <p className="text-xs font-medium uppercase tracking-wide text-ga-muted">
-            Profil
-          </p>
+          <T
+            k="athleteUi.profile"
+            as="p"
+            className="text-xs font-medium uppercase tracking-wide text-ga-muted"
+          />
           <h1 className="mt-0.5 truncate text-2xl font-semibold tracking-tight">
             {name}
           </h1>
@@ -64,11 +67,13 @@ export default async function MoiPage({ searchParams }: Props) {
       <section className="mt-8 overflow-hidden rounded-2xl border border-ga-border bg-ga-card">
         <div className="px-4 py-3.5">
           <div className="flex items-baseline justify-between gap-3">
-            <p className="text-xs uppercase tracking-wide text-ga-muted">
-              Programme
-            </p>
+            <T
+              k="athleteUi.program"
+              as="p"
+              className="text-xs uppercase tracking-wide text-ga-muted"
+            />
             <p className="text-sm text-ga-muted">
-              Semaine{" "}
+              <T k="athleteUi.week" />{" "}
               <span className="font-semibold text-ga-fg">
                 {athlete.current_week}
               </span>
@@ -99,20 +104,12 @@ export default async function MoiPage({ searchParams }: Props) {
 
       <section className="mt-4 overflow-hidden rounded-2xl border border-ga-border bg-ga-card">
         <LanguageSettingsRow />
-        <div className="flex items-center justify-between gap-3 border-t border-ga-border px-4 py-3.5">
-          <p className="text-sm font-medium">Apparence</p>
-          <ThemeToggle />
-        </div>
+        <AppearanceSettingsRow />
       </section>
 
-      <form action={signOut} className="mt-10">
-        <button
-          type="submit"
-          className="flex w-full items-center justify-center rounded-xl border border-ga-border bg-ga-card py-3 text-sm font-medium text-ga-muted transition hover:border-ga-red/40 hover:text-ga-red"
-        >
-          Se déconnecter
-        </button>
-      </form>
+      <div className="mt-10">
+        <LogoutButton className="flex w-full items-center justify-center rounded-xl border border-ga-border bg-ga-card py-3 text-sm font-medium text-ga-muted transition hover:border-ga-red/40 hover:text-ga-red" />
+      </div>
     </div>
   );
 }
